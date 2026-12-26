@@ -15,7 +15,7 @@ if _boot and all(a in ("", "-") or a.startswith("-psn") for a in sys.argv):
     if os.path.exists(os.path.join(_venv, "bin", "python")):
         sys.executable = os.path.join(_venv, "bin", "python")  # helpers Tether starts use the normal Python
     try:
-        _fd = os.open(os.path.expanduser("~/Library/Logs/Tether.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
+        _fd = os.open(os.path.expanduser("~/Library/Logs/Tether Personal.log"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
         os.dup2(_fd, 2)
     except OSError:
         pass

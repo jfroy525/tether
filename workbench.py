@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import base64
 import csv
 import datetime
@@ -45,13 +46,13 @@ import lift
 import voice
 from hotkey import HOTKEYS, SpeakKey
 
-APP_NAME = "Tether"
-OLD_SUPPORTS = [Path.home() / "Library/Application Support" / n for n in ("Anvil", "JordCode", "Claude Workbench")]
+APP_NAME = who.NAME
+OLD_SUPPORTS: list[Path] = []  # this copy starts empty: nothing is copied from another Tether
 HERE = Path(__file__).resolve().parent
-SUPPORT = Path.home() / "Library/Application Support" / APP_NAME
+SUPPORT = who.SUPPORT
 SETTINGS_FILE = SUPPORT / "settings.json"
 LIMITS_FILE = SUPPORT / "context-limits.json"
-EXPORTS = (Path.home() / "Claude Outputs" if (Path.home() / "Claude Outputs").is_dir() else Path.home() / "Downloads") / "Tether exports"
+EXPORTS = (Path.home() / "Claude Outputs" if (Path.home() / "Claude Outputs").is_dir() else Path.home() / "Downloads") / f"{APP_NAME} exports"
 DEFAULTS = {
     "model": "",              # "" = your Claude Code default
     "panel_w": {},            # side panel width per tab, from dragging its edge ({"view": 640})
@@ -68,7 +69,7 @@ DEFAULTS = {
     "theme": "system",        # system | dark | light
     "text_size": 100,         # percent; scales every font size in the window
     "chat_width": 860,        # px the chat text and message box may grow to; 0 = the whole chat pane
-    "accent": "",             # "#RRGGBB" from Settings › Appearance; "" = the theme's teal
+    "accent": "#7C5CFC",             # "#RRGGBB" from Settings › Appearance; "" = the theme's teal
     "bold_accent": True,      # bold words in replies take the accent color
     "select_anim": "glow",    # selected text: "glow" (flashes as you let go), "liquid" (glides after the pointer), "marker" (paints each line) or "off"
     "reply_anim": "blur",     # how a reply lands: "blur" (words come into focus), "scan" (a bar sweeps each line) or "off"
@@ -78,9 +79,9 @@ DEFAULTS = {
     "glass_adapt": True,
     "auto_update": False,     # update or restart on its own once nothing is working (Settings › Updates)
     "dock_pulse": True,       # the Dock icon glows softly while any chat is working      # each pane switches light/dark text, or adds tint, by what's behind it, so text stays readable
-    "voice_key": "ctrl+alt+space",
-    "circle_key": "ctrl+alt+c",
-    "markup_key": "ctrl+alt+m",
+    "voice_key": "off",
+    "circle_key": "off",
+    "markup_key": "off",
     "tool_favs": ["circle", "window"],  # toolbox tools kept in the message box (the star in the toolbox)
     "whisper_model": "base",
     "mic": "",
@@ -1024,7 +1025,7 @@ class Api:
                 if m > seen + 0.5:
                     s.seen_mtime = m
                     who = history.last_writer(s.sid)
-                    if who and who not in ("Tether", "Anvil", "JordCode", "Claude Workbench"):
+                    if who and who not in (APP_NAME, "Tether", "Anvil", "JordCode", "Claude Workbench"):
                         s.stale = True
                         self._emit({"type": "stale", "sid": s.sid, "where": who})
 
@@ -1385,7 +1386,7 @@ class Api:
         env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT")}
         try:
             p = subprocess.Popen([binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json",
-                                  "--verbose", "--no-session-persistence"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  "--verbose", "--no-session-persistence", *who.flags(Path.home())], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                  stderr=subprocess.DEVNULL, text=True, cwd=str(Path.home()), env=env)
             p.stdin.write(json.dumps({"type": "control_request", "request_id": "init",
                                       "request": {"subtype": "initialize", "hooks": None}}) + "\n")
@@ -1695,13 +1696,13 @@ class Api:
         return {"screen": screen, "notify_off": notifier.turned_off()}
 
     def open_mac_settings(self, which):
-        url = {"notifications": "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=local.tether",
+        url = {"notifications": "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=" + who.BUNDLE,
                "screen": "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture"}.get(which)
         if url:
             subprocess.Popen(["open", url])
 
     # ----- report a problem: a GitHub issue the user reads and submits in the browser -----
-    REPORT_REPO = "https://github.com/r1-development/tether"
+    REPORT_REPO = "https://github.com/jfroy525/tether"
 
     def report_info(self, sid="", error=""):
         """Title and body for an issue: versions, the chat's model, the error and the end of Tether.log, with the
@@ -1718,7 +1719,7 @@ class Api:
         except (OSError, subprocess.TimeoutExpired):
             cv = "not found"
         S = self._sessions.get(sid)
-        log = Path.home() / "Library/Logs/Tether.log"
+        log = who.LOG
         try:
             tail = log.read_text(errors="replace").splitlines()[-40:]
         except OSError:

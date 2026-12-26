@@ -2,6 +2,7 @@
 (which uses whatever installed it: Homebrew, npm or the native installer)."""
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import json
 import re
 import subprocess

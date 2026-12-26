@@ -1,11 +1,10 @@
 """Tether updates itself from GitHub. A fetch every hour says whether the branch it follows has moved on; one click
 fast-forwards this folder, installs new packages if requirements.txt changed, and restarts the app.
 
-Tether lives in R1's GitHub (r1-development/tether) and installed copies follow its develop branch. A copy that was
-installed from the first, personal repo switches itself over the first time it can reach the R1 one; until then it
-keeps following the old repo's main, so nobody is left without updates."""
+Tether Personal follows the "personal" branch of the repo below, and only that one."""
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import os
 import shlex
 import shutil
@@ -19,11 +18,8 @@ import repos
 HERE = Path(__file__).resolve().parent
 EVERY = 3600  # GitHub is asked at most this often, unless you check by hand
 _last: dict = {"at": 0.0, "res": None}
-HOME_URL = "https://github.com/r1-development/tether.git"  # where Tether lives
-HOME_BRANCH = "develop"                                    # the branch installed copies follow there
-OLD_REPO = "jfroy525/tether"                               # the first, personal repo: copies cloned from it move over
-MOVE_NOTE = ("Tether moved to R1's GitHub. To keep getting updates, sign in to GitHub with your R1 account "
-             "(in Terminal: gh auth login, then gh auth setup-git).")
+HOME_URL = "https://github.com/jfroy525/tether.git"
+HOME_BRANCH = "personal"  # the branch installed copies follow
 
 
 def _git(*args: str, timeout: float = 30) -> tuple[int, str]:
@@ -47,32 +43,12 @@ def _slug(url: str) -> str:
     return "/".join(u.replace(":", "/").split("/")[-2:])
 
 
-def _at_home() -> bool:
-    return _slug(_origin()) == _slug(HOME_URL)
-
-
 def branch() -> str:
-    """The branch this copy follows: develop once it points at the R1 repo, else main as before."""
-    return HOME_BRANCH if _at_home() else "main"
+    return HOME_BRANCH
 
 
 def _ref() -> str:
     return f"origin/{branch()}"
-
-
-def _move() -> str:
-    """A copy cloned from the personal repo: point it at the R1 repo if this Mac can read it. '' when there was
-    nothing to do or it moved; MOVE_NOTE when the R1 repo can't be reached yet (the copy stays where it is)."""
-    if _slug(_origin()) != OLD_REPO:
-        return ""
-    try:
-        p = subprocess.run([repos.GIT, "ls-remote", "--exit-code", "--heads", HOME_URL, HOME_BRANCH], cwd=HERE,
-                           env=_net_env(), capture_output=True, text=True, timeout=30)
-    except (OSError, subprocess.TimeoutExpired):
-        return MOVE_NOTE
-    if p.returncode != 0 or not p.stdout.strip():
-        return MOVE_NOTE
-    return "" if _git("remote", "set-url", "origin", HOME_URL, timeout=10)[0] == 0 else MOVE_NOTE
 
 
 def _fetch() -> str:
@@ -143,16 +119,14 @@ def pushed() -> bool:
 
 
 def status(force: bool = False) -> dict:
-    """{behind, ahead, dirty, changes}: commits on GitHub not here yet, and whether this copy can take them.
-    'move' is set while a copy from the personal repo can't reach the R1 one yet."""
+    """{behind, ahead, dirty, changes}: commits on GitHub not here yet, and whether this copy can take them."""
     if not (HERE / ".git").exists():
         return {"ok": False, "why": "This copy wasn't installed with git clone, so it can't update itself.", "current": ""}
     if not force and _last["res"] and time.time() - _last["at"] < EVERY:
         return _last["res"]
-    move = _move()
     err = _fetch()
     if err:
-        res = {"ok": False, "why": f"Couldn't reach GitHub: {err}", "current": current(), "checked": time.time(), "move": move}
+        res = {"ok": False, "why": f"Couldn't reach GitHub: {err}", "current": current(), "checked": time.time()}
         if not _last["res"] or not _last["res"].get("ok"):
             _last.update(at=time.time(), res=res)
         return res
@@ -163,7 +137,7 @@ def status(force: bool = False) -> dict:
     log = _git("log", "--format=%s", f"HEAD..{ref}")[1].splitlines() if behind else []
     res = {"ok": True, "behind": behind, "ahead": ahead, "dirty": dirty, "changes": log[:12], "more": max(0, len(log) - 12),
            "notes": _pending_log() if behind else [],
-           "current": current(), "checked": time.time(), "move": move}
+           "current": current(), "checked": time.time()}
     _last.update(at=time.time(), res=res)
     return res
 
@@ -223,7 +197,7 @@ def apply() -> dict:
 
 def relaunch(rebuild: bool = False) -> None:
     """Once this process has quit, open Tether again (rebuilding the app first if the build script changed)."""
-    app = os.environ.get("TETHER_APP") or str(Path.home() / "Applications" / "Tether.app")
+    app = os.environ.get("TETHER_APP") or str(Path.home() / "Applications" / f"{who.NAME}.app")
     q = shlex.quote
     if Path(app).is_dir():
         build = f"APP_PATH={q(app)} zsh {q(str(HERE / 'build_app.sh'))} >/dev/null 2>&1; " if rebuild else ""

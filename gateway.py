@@ -14,6 +14,7 @@ Requests go through curl: Python's own SSL fails on networks that inspect traffi
 """
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import concurrent.futures as cf
 import json
 import os
@@ -50,7 +51,7 @@ def is_other(model: str) -> bool:
 
 def _claude_settings() -> dict:
     try:
-        return json.loads((Path.home() / ".claude" / "settings.json").read_text())
+        return json.loads((who.CLAUDE_DIR / "settings.json").read_text())
     except (OSError, ValueError):
         return {}
 

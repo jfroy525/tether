@@ -9,6 +9,7 @@ The reader thread turns Claude Code's events into small UI events, each tagged w
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import difflib
 import json
 import os
@@ -285,16 +286,17 @@ class Session:
                                                     **({"TETHER_LOOK": os.environ["TETHER_LOOK"]} if os.environ.get("TETHER_LOOK") else {})}}}}
         cmd = [binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--include-partial-messages", "--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio",
-               "--mcp-config", json.dumps(mcp), "--settings", json.dumps({**({"fastMode": True} if self.fast and not self.settings.get("fast_unavailable") else {}), **self.extra_settings}),
+               "--mcp-config", json.dumps(mcp), "--settings", json.dumps({**who.SETTINGS, **({"fastMode": True} if self.fast and not self.settings.get("fast_unavailable") else {}), **self.extra_settings}),
                "--append-system-prompt", APP_PROMPT + ("\n" + gateway.IGNORE_TOOLS if gateway.is_other(self.model) else "")
                + (INSTRUCT_HEAD + self.instructions if self.instructions else "")]
         # Claude Code saves a session only once it gets a message; one that restarted before that (a model switch,
         # a context check) isn't on disk yet, and --resume would fail with "No conversation found"
-        saved = self.resume and any((Path.home() / ".claude" / "projects").glob(f"*/{self.sid}.jsonl"))
+        saved = self.resume and any((who.CLAUDE_DIR / "projects").glob(f"*/{self.sid}.jsonl"))
         if self.fork_from and not saved:
             cmd += ["--resume", self.fork_from, "--fork-session", "--session-id", self.sid]
         else:
             cmd += ["--resume", self.sid] if saved else ["--session-id", self.sid]
+        cmd += who.flags(self.cwd)
         if self.no_persist:
             cmd += ["--no-session-persistence"]
         if self.perm_mode:
@@ -855,7 +857,7 @@ class Session:
                 threading.Timer(30, self._release_held, (self._held,)).start()
                 return
             self.emit({"type": "result", "sid": sid, "ok": not e.get("is_error"), "subtype": e.get("subtype"),
-                       "error": str(e.get("result") or "; ".join(map(str, e.get("errors") or [])))[:400] if e.get("is_error") else "",
+                       "error": who.plain(str(e.get("result") or "; ".join(map(str, e.get("errors") or []))))[:400] if e.get("is_error") else "",
                        "cost": e.get("total_cost_usd"), "seconds": round((e.get("duration_ms") or 0) / 1000, 1)})
             self._set("idle")
 

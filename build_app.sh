@@ -1,9 +1,9 @@
 #!/bin/zsh
-# Builds "Tether.app" in ~/Applications. The app runs the code and virtualenv in this folder,
+# Builds "Tether Personal.app" in ~/Applications. The app runs the code and virtualenv in this folder,
 # so re-run this script if you move the folder.
 set -euo pipefail
 DIR="${0:A:h}"
-APP="${APP_PATH:-$HOME/Applications/Tether.app}"
+APP="${APP_PATH:-$HOME/Applications/Tether Personal.app}"
 
 if [[ ! -x "$DIR/.venv/bin/python" ]]; then
   if command -v uv >/dev/null; then
@@ -35,8 +35,8 @@ a = os.path.join(os.path.dirname(p), "..", "Resources", "Python.app", "Contents"
 print(os.path.realpath(a) if os.path.exists(a) else p)')
 PY_HOME=$("$DIR/.venv/bin/python" -c 'import sys; print(sys.base_prefix)')
 ENV_PLIST=""
-if cp "$PY_BIN" "$APP/Contents/MacOS/Tether" 2>/dev/null &&
-   PYTHONHOME="$PY_HOME" PYTHONPATH= "$APP/Contents/MacOS/Tether" -c 'import encodings' >/dev/null 2>&1; then
+if cp "$PY_BIN" "$APP/Contents/MacOS/Tether Personal" 2>/dev/null &&
+   PYTHONHOME="$PY_HOME" PYTHONPATH= "$APP/Contents/MacOS/Tether Personal" -c 'import encodings' >/dev/null 2>&1; then
   ENV_PLIST="  <key>LSEnvironment</key><dict>
     <key>PATH</key><string>$RUN_PATH</string>
     <key>PYTHONHOME</key><string>$PY_HOME</string>
@@ -46,24 +46,24 @@ if cp "$PY_BIN" "$APP/Contents/MacOS/Tether" 2>/dev/null &&
     <key>TETHER_APP</key><string>$APP</string>
   </dict>"
 else  # that Python can't run from inside the app: a small script starts it instead (notifications via AppleScript)
-  cat > "$APP/Contents/MacOS/Tether" <<LAUNCH
+  cat > "$APP/Contents/MacOS/Tether Personal" <<LAUNCH
 #!/bin/zsh
 export PATH="$RUN_PATH"
 export TETHER_APP="$APP"
 cd "$DIR"
-exec "$DIR/.venv/bin/python" "$DIR/workbench.py" 2>>"\$HOME/Library/Logs/Tether.log"
+exec "$DIR/.venv/bin/python" "$DIR/workbench.py" 2>>"\$HOME/Library/Logs/Tether Personal.log"
 LAUNCH
-  chmod +x "$APP/Contents/MacOS/Tether"
+  chmod +x "$APP/Contents/MacOS/Tether Personal"
 fi
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleName</key><string>Tether</string>
-  <key>CFBundleDisplayName</key><string>Tether</string>
-  <key>CFBundleIdentifier</key><string>local.tether</string>
-  <key>CFBundleExecutable</key><string>Tether</string>
+  <key>CFBundleName</key><string>Tether Personal</string>
+  <key>CFBundleDisplayName</key><string>Tether Personal</string>
+  <key>CFBundleIdentifier</key><string>local.tether.personal</string>
+  <key>CFBundleExecutable</key><string>Tether Personal</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleVersion</key><string>0.1</string>

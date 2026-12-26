@@ -7,6 +7,7 @@ permission; nothing is kept after the request (the picture goes in a temp folder
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import json
 import os
 import re
@@ -15,10 +16,9 @@ import tempfile
 import time
 from pathlib import Path
 
-LAST = next((p for p in (Path.home() / "Library/Application Support" / n for n in ("Tether", "Anvil")) if p.is_dir()),
-            Path.home() / "Library/Application Support/Tether") / "last-screen.json"
+LAST = who.SUPPORT / "last-screen.json"
 MAX_SIDE = 1568  # Claude sees images up to about this size without shrinking them itself
-SKIP_OWNERS = {"Tether", "Anvil", "JordCode", "Claude Workbench", "Forge Assistant", "Window Server", "Dock", "Control Center", "Notification Center", "Spotlight"}
+SKIP_OWNERS = {who.NAME, "Tether", "Anvil", "JordCode", "Claude Workbench", "Forge Assistant", "Window Server", "Dock", "Control Center", "Notification Center", "Spotlight"}
 PERMISSION_HELP = ("Tether needs Screen Recording permission to see your screen: System Settings › Privacy & "
                    "Security › Screen & System Audio Recording, turn on Tether, then reopen the app.")
 

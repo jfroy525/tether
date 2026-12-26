@@ -8,6 +8,7 @@ rows, and columns come from where the pieces sit across rows. If too little text
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import csv
 import html
 import io
@@ -24,7 +25,7 @@ NUM = re.compile(r"^[-+(]?[$€£]?\s?[-+]?\d[\d,]*(\.\d+)?\s?[%)]?[KMB]?$", re.
 def folder() -> Path:
     """~/Claude Outputs/Lifted tables if that folder exists, else Tether's own support folder."""
     outs = Path.home() / "Claude Outputs"
-    base = outs / "Lifted tables" if outs.is_dir() else Path.home() / "Library/Application Support/Tether/lifted"
+    base = outs / "Lifted tables" if outs.is_dir() else who.SUPPORT / "lifted"
     base.mkdir(parents=True, exist_ok=True)
     return base
 

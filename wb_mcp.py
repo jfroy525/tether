@@ -7,6 +7,7 @@ returns a picture of the page so Claude can check its own work. Minimal JSON-RPC
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import base64
 import json
 import sys
@@ -145,7 +146,7 @@ def show_artifact(args: dict) -> dict:
     return {"content": [{"type": "text", "text": text}, {"type": "image", "data": r["jpeg"], "mimeType": "image/jpeg"}], "isError": False}
 
 
-SUPPORT = Path(os.environ.get("TETHER_SUPPORT") or Path.home() / "Library/Application Support/Tether")
+SUPPORT = Path(os.environ.get("TETHER_SUPPORT") or who.SUPPORT)
 
 
 def _norm(t: str) -> str:

@@ -6,6 +6,7 @@ step back and restore. HTML is shown sealed off: no network, no access to Tether
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import base64
 import difflib
 import hashlib
@@ -18,7 +19,7 @@ import sys
 import time
 from pathlib import Path
 
-STORE = Path.home() / "Library/Application Support/Tether/artifacts"  # workbench points this at its own folder
+STORE = who.SUPPORT / "artifacts"  # workbench points this at its own folder
 KEEP = 40               # versions kept per file
 MAX_BYTES = 5_000_000   # bigger files are shown but not versioned
 HERE = Path(__file__).resolve().parent

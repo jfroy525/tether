@@ -5,6 +5,7 @@ list for the sidebar (head and tail of each file only), and a full transcript wh
 
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import json
 import re
 import os
@@ -14,7 +15,7 @@ from pathlib import Path
 
 import engine
 
-PROJECTS = Path.home() / ".claude" / "projects"
+PROJECTS = who.CLAUDE_DIR / "projects"
 SKIP_PREFIXES = ("<command-", "<local-command", "<system-reminder", "Caveat:", "<task-notification>")
 
 
@@ -236,7 +237,7 @@ def group_by_repo(sessions: list[dict]) -> list[dict]:
     return list(groups.values()) + ([scratch] if scratch["sessions"] else [])
 
 
-WHERE = {"claude-vscode": "VS Code", "cli": "the terminal", "sdk-cli": "Tether"}
+WHERE = {"claude-vscode": "VS Code", "cli": "the terminal", "sdk-cli": "Tether Personal"}
 
 
 def last_writer(sid: str) -> str:
@@ -273,8 +274,7 @@ def activity(sid: str) -> dict:
 # What's been worked out from a transcript (stats, artifacts, repos), kept on disk too, so opening a chat with many
 # fresh starts reads each finished session once ever, not once per run of Tether.
 _DISK = Path(os.environ["ANVIL_RECALL_DIR"]).parent / "cache" if os.environ.get("ANVIL_RECALL_DIR") else \
-    next((p for p in (Path.home() / "Library/Application Support" / n for n in ("Tether", "Anvil")) if p.is_dir()),
-         Path.home() / "Library/Application Support/Tether") / "cache"
+    who.SUPPORT / "cache"
 
 
 def disk_get(kind: str, name: str):

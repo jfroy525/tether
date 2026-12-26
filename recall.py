@@ -10,6 +10,7 @@ passages and answers in a few lines with where each fact came from, so the main 
 """
 from __future__ import annotations
 
+import who  # first: clears work keys, sets the personal folder
 import json
 import os
 import re
@@ -21,8 +22,7 @@ from pathlib import Path
 import history
 
 # ANVIL_RECALL_DIR lets a test run keep its indexes, notes and links away from your real ones
-_SUPPORT = next((p for p in (Path.home() / "Library/Application Support" / n for n in ("Tether", "Anvil")) if p.is_dir()),
-                Path.home() / "Library/Application Support/Tether")  # Anvil until Tether first opens and copies it
+_SUPPORT = who.SUPPORT
 INDEX_DIR = Path(os.environ.get("ANVIL_RECALL_DIR") or _SUPPORT / "recall")
 CHUNK, OVERLAP = 1600, 200
 RESULT_HEAD, RESULT_TAIL = 2400, 600
