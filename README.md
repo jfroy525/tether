@@ -5,6 +5,7 @@ This branch (`personal`) is Tether as a second Mac app for your own Claude subsc
 - **Its own Claude account.** It uses `~/.claude-personal`, clears API keys, tokens and gateway addresses before starting Claude, and doesn't read `~/.claude`, even for chats started from your home folder.
 - **Its own app.** `~/Applications/Tether Personal.app`, with its own chats, notes, settings (`~/Library/Application Support/Tether Personal/`), log and a purple icon.
 - **System-wide shortcuts start off**, so they don't clash with the other app. Turn them on in Settings.
+- **Its own GitHub account, if you want one.** Put `{"user": "you", "name": "you", "email": "you@users.noreply.github.com"}` in `github.json` in its settings folder, then sign in with `zsh sign-in.sh --github`. Its chats then commit, push and open pull requests as that account, whatever the Mac's default is.
 
 `who.py` holds all of this. Sign in with `zsh sign-in.sh`; `zsh sign-in.sh --status` shows which account is in use.
 

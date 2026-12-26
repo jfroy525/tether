@@ -5,6 +5,8 @@ checks, file diffs, and which Databricks workspace the repo points at.
 
 from __future__ import annotations
 
+import who
+
 import configparser
 import json
 import re
@@ -27,7 +29,7 @@ def _run(args: list[str], cwd: str, timeout: float = 8) -> tuple[int, str]:
         p = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout,
                            env={"PATH": f"{Path(GIT).parent}:{ENV_PATH}" if "/" in GIT else ENV_PATH,  # gh runs git too: give it the same one
                                 "HOME": str(Path.home()), "GIT_OPTIONAL_LOCKS": "0",
-                                "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -oBatchMode=yes"})  # never wait on a password prompt
+                                "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -oBatchMode=yes", **who.GITHUB})  # never wait on a password prompt
         return p.returncode, p.stdout
     except (OSError, subprocess.TimeoutExpired):
         return 1, ""

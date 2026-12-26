@@ -5,6 +5,9 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-26 · Its own GitHub account
+- Chats can commit, push and open pull requests as a GitHub account you choose for this app, while the rest of the Mac keeps its own.
+
 ## 2026-12-26 · Tether Personal
 - Tether as a second app for your own Claude subscription. It runs beside another Tether and has its own sign-in, chats, notes, settings and icon.
 - Work keys and gateway addresses are cleared before Claude starts, including for chats started from your home folder.

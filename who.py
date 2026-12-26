@@ -5,6 +5,7 @@ Import this before anything that starts Claude: it clears every key, token and g
 started with, and points Claude Code (and everything Claude starts) at the personal folder."""
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -19,6 +20,39 @@ for _k in list(os.environ):
     if _k.startswith(("ANTHROPIC_", "CLAUDE_")) or _k in ("CLAUDECODE", "AWS_BEARER_TOKEN_BEDROCK"):
         del os.environ[_k]
 os.environ["CLAUDE_CONFIG_DIR"] = str(CLAUDE_DIR)
+
+
+
+def _github() -> dict:
+    """github.json in this app's data ({"user", "name", "email"}): the GitHub account its chats use. Commits carry that
+    name, and gh and git sign in as that account, whatever this Mac's default is. No file: the Mac's own setup applies."""
+    try:
+        me = json.loads((SUPPORT / "github.json").read_text())
+        user, name, email = me["user"], me["name"], me["email"]
+        gh = SUPPORT / "gh"  # gh's settings for this app only; the sign-in itself stays in the Mac's keychain
+        gh.mkdir(parents=True, exist_ok=True)
+        # config.yml marks the folder as current: without it gh "migrates" it and falls back to the Mac's default account
+        for f, want in ((gh / "config.yml", 'version: "1"\ngit_protocol: https\n'),
+                        (gh / "hosts.yml", f"github.com:\n    git_protocol: https\n    users:\n        {user}:\n    user: {user}\n")):
+            if not f.exists() or f.read_text() != want:
+                tmp = f.with_name(f"{f.name}.{os.getpid()}")  # swapped in whole: Claude's tools may start at the same moment
+                tmp.write_text(want)
+                tmp.replace(f)
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    # settings given this way win over the Mac's and over each repo's own
+    conf = [("user.name", name), ("user.email", email), ("credential.https://github.com.helper", ""),
+            ("credential.https://github.com.username", user),
+            ("credential.https://github.com.helper", "!gh auth git-credential")]
+    return {"GH_CONFIG_DIR": str(gh), "GIT_CONFIG_COUNT": str(len(conf)),
+            **{f"GIT_CONFIG_{w}_{i}": c[j] for i, c in enumerate(conf) for j, w in enumerate(("KEY", "VALUE"))}}
+
+
+GITHUB = _github()
+if GITHUB:
+    for _k in ("GH_TOKEN", "GITHUB_TOKEN", "GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"):
+        os.environ.pop(_k, None)
+    os.environ.update(GITHUB)
 
 
 def flags(cwd: str | Path) -> list[str]:

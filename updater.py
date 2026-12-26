@@ -29,7 +29,7 @@ def _git(*args: str, timeout: float = 30) -> tuple[int, str]:
 def _net_env() -> dict:
     """What git needs to reach GitHub without ever stopping to ask for a password."""
     return {"PATH": f"{Path(repos.GIT).parent}:{repos.ENV_PATH}" if "/" in repos.GIT else repos.ENV_PATH,
-            "HOME": str(Path.home()), "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -oBatchMode=yes",
+            "HOME": str(Path.home()), "GIT_TERMINAL_PROMPT": "0", "GIT_SSH_COMMAND": "ssh -oBatchMode=yes", **who.GITHUB,
             **{k: v for k, v in os.environ.items() if k.lower() in ("http_proxy", "https_proxy", "all_proxy", "no_proxy")}}
 
 
