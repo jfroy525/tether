@@ -30,6 +30,7 @@ import artifacts
 import engine
 import gateway
 import history
+import limits
 import notes
 import panel
 import recall
@@ -136,6 +137,7 @@ class Api:
         self._circle_key = SpeakKey(lambda: None, lambda: self._bg(self.start_circle), key_id=2, name="circle key")
         self._markup_key = SpeakKey(lambda: None, lambda: self._bg(self.start_circle, "window"), key_id=3, name="markup key")
         self._desk = desk.Desk(SUPPORT, self._emit)  # Slate, Ledger, Folio and Tack in the side panel (desk.py)
+        self._limits = limits.Limits()  # your plan's 5-hour and weekly limits (limits.py)
         self._other = gateway.OtherModels(SUPPORT, self._emit)  # non-Claude models a gateway serves (gateway.py)
         threading.Thread(target=self._send_loop, daemon=True).start()
 
@@ -1404,6 +1406,10 @@ class Api:
             return models
         except (OSError, ValueError, KeyError):
             return []
+
+    def plan_limits(self, max_age=60):
+        """How much of the plan's limits is used, for the sidebar (ui/limits.js)."""
+        return self._limits.get(engine.find_claude(self.settings.get("claude_path", "")), max(0, float(max_age or 0)))
 
     # ----- repos -----
 

@@ -263,6 +263,22 @@ body:not(.dark) .seg .thumb { background: #fff; }
 .side-empty { color: var(--text-3); padding: 14px 10px; line-height: 1.5; }
 .more { color: var(--text-3); font-size: var(--fs-meta); padding: 4px 8px 6px 28px; cursor: pointer; }
 .more:hover { color: var(--text); }
+/* plan limits (limits.js): both limits, always in view; a dot only when one is nearly used up */
+#limits { display: grid; gap: 9px; width: 100%; flex: none; padding: 10px 14px 11px; border: 0; border-top: 1px solid var(--line); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background .15s; }
+#limits:hover, #limits[aria-expanded="true"] { background: var(--hover); }
+#limits:focus-visible { outline: 2px solid var(--accent-line); outline-offset: -2px; }
+.lim { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 3px; font-size: var(--fs-meta); line-height: 1.4; }
+.lim .n { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lim .v { color: var(--text); font-variant-numeric: tabular-nums; }
+.lim .w { grid-column: 1 / -1; color: var(--text-3); }
+.lim .track { grid-column: 1 / -1; height: 4px; border-radius: 2px; background: var(--line-2); overflow: hidden; }
+.lim .track i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.lim.near .n::before, .lim.out .n::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; border-radius: 50%; background: var(--warn); }
+.lim.near .track i { background: var(--warn); }
+.lim.out .n::before, .lim.out .track i { background: var(--danger); }
+#limits-pop { position: fixed; margin: 0; width: 290px; min-width: 0; max-height: 70vh; padding: 13px 14px 11px; --ox: 0; }
+#limits-pop .lim + .lim { margin-top: 11px; }
+#limits-pop .upd-at { margin-top: 11px; font-size: var(--fs-meta); color: var(--text-3); }
 .side-foot { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; align-items: center; gap: 4px; }
 .side-foot .icb { width: 28px; height: 28px; }
 #keys-hint { display: none; }

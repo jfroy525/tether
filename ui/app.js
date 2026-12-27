@@ -1756,6 +1756,7 @@ function onEvent(ev) {
         add(S, el("div", "footnote", bits.join(" · ")));
         if ((S.sid !== state.active && !Extras.split.has(S.sid)) || !document.hasFocus()) S.unseen = true;  // in front but Tether is behind: not seen yet
         Extras.turnEnd(S, ev);
+        Limits.used();
         if (S.sid === state.active) { refreshRepo(true); if (state.panel && state.tab === "stats") setTimeout(renderPanel, 1500); }
       }
       break;
@@ -4238,6 +4239,7 @@ function wire() {
     }
     else if (e.key === "Escape") {
       if (closePeek() || closePalette()) return;
+      if (Limits.close()) return;
       if ($("#modal").hidden && Extras.closeWaiting()) return;
       if ($("#view-menu") && !$("#view-menu").hidden) { $("#view-menu").hidden = true; return; }
       if (closeNoteBox()) return;
@@ -4437,6 +4439,7 @@ window.addEventListener("pywebviewready", async () => {
   renderToolFavs();
   wire();
   Extras.init();
+  Limits.init();
   applyTheme(r.settings.theme);
   applyText(r.settings.text_size, r.settings.bold_accent);
   applyWidth(r.settings.chat_width);

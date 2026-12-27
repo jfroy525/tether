@@ -5,6 +5,10 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-26 · Plan limits in the sidebar
+- The bottom of the sidebar shows how much of your 5-hour and weekly limits is used and when each resets. Click it for the time left and any limit for one model.
+- A dot appears when a limit is 80% used or used up. Checking sends Claude no message, and the area stays hidden until you're signed in with a subscription.
+
 ## 2026-12-26 · Its own GitHub account
 - Chats can commit, push and open pull requests as a GitHub account you choose for this app, while the rest of the Mac keeps its own.
 

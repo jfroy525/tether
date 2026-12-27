@@ -17,6 +17,7 @@
     <button id="waiting-row" hidden><span class="wt-dot warn"></span><span class="t">Waiting on you</span><span class="c"></span></button>
     <div id="side-list" class="scroll"></div>
     <div id="restart-line" hidden><p class="t"></p><div class="rl-list"></div><button class="btn small rl-cancel"><svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg><span></span></button></div>
+    <button id="limits" title="Plan limits" aria-haspopup="true" aria-expanded="false" hidden></button>
     <div class="side-foot">
       <button id="archived-btn" class="btn ghost small">Archived</button>
       <div class="spacer"></div>
@@ -138,6 +139,7 @@
 </div>
 
 <div id="ctx-menu" class="popup menu" hidden></div>
+<div id="limits-pop" class="popup" role="dialog" aria-label="Plan limits" hidden></div>
 <div id="peek" class="pop" tabindex="-1" hidden>
   <div class="peek-h"><span class="peek-t"></span><span class="peek-m"></span><span class="spacer"></span>
     <div class="seg peek-mode" hidden><button data-pm="page">Page</button><button data-pm="code">Code</button></div>
@@ -167,6 +169,7 @@
 <script src="sideq.js"></script>
 <script src="instruct.js"></script>
 <script src="extras.js"></script>
+<script src="limits.js"></script>
 <script src="desk.js"></script>
 </body>
 </html>
