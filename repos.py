@@ -148,7 +148,7 @@ def databricks_target(top: str, override: str = "") -> dict | None:
     return {"profile": profile, "host": host, "label": label}
 
 
-SCAN_DIRS = ["~", "~/repos", "~/code", "~/src", "~/projects", "~/Developer", "~/GitHub", "~/Claude Outputs", "~/Documents", "~/Desktop"]
+SCAN_DIRS = ["~", "~/repos", "~/code", "~/src", "~/projects", "~/Developer", "~/GitHub", "~/Personal Claude Outputs", "~/Claude Outputs", "~/Documents", "~/Desktop"]
 SKIP_DIRS = {"Library", "pinokio", "node_modules", ".venv", "Applications", "Music", "Movies", "Pictures", "Public",
              ".Trash", ".cache"}
 _discovered: tuple[float, list] = (0.0, [])

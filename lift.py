@@ -23,9 +23,8 @@ NUM = re.compile(r"^[-+(]?[$€£]?\s?[-+]?\d[\d,]*(\.\d+)?\s?[%)]?[KMB]?$", re.
 
 
 def folder() -> Path:
-    """~/Claude Outputs/Lifted tables if that folder exists, else Tether's own support folder."""
-    outs = Path.home() / "Claude Outputs"
-    base = outs / "Lifted tables" if outs.is_dir() else who.SUPPORT / "lifted"
+    """~/Personal Claude Outputs/Lifted tables if that folder exists, else Tether's own support folder."""
+    base = who.OUTPUTS / "Lifted tables" if who.OUTPUTS.is_dir() else who.SUPPORT / "lifted"
     base.mkdir(parents=True, exist_ok=True)
     return base
 

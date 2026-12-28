@@ -5,6 +5,9 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-28 · Its own outputs folder
+- New folders, exported tables and lifted tables go to ~/Personal Claude Outputs when it exists, and projects in it show on the start screen.
+
 ## 2026-12-28 · No false "in use" warning
 - Sending within two minutes of the last reply no longer says the session is in use in Tether Personal. It still warns for VS Code and the terminal.
 

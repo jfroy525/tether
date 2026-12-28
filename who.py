@@ -15,6 +15,7 @@ CLAUDE_DIR = Path.home() / ".claude-personal"
 OTHER_CLAUDE = Path.home() / ".claude"  # the other Tether's (and plain `claude`'s) folder: never read from here
 SUPPORT = Path.home() / "Library/Application Support" / NAME
 LOG = Path.home() / "Library/Logs" / f"{NAME}.log"
+OUTPUTS = Path.home() / "Personal Claude Outputs"  # where files go when this folder exists; ~/Claude Outputs is the other Tether's
 
 for _k in list(os.environ):
     if _k.startswith(("ANTHROPIC_", "CLAUDE_")) or _k in ("CLAUDECODE", "AWS_BEARER_TOKEN_BEDROCK"):

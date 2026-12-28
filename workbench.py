@@ -54,7 +54,7 @@ HERE = Path(__file__).resolve().parent
 SUPPORT = who.SUPPORT
 SETTINGS_FILE = SUPPORT / "settings.json"
 LIMITS_FILE = SUPPORT / "context-limits.json"
-EXPORTS = (Path.home() / "Claude Outputs" if (Path.home() / "Claude Outputs").is_dir() else Path.home() / "Downloads") / f"{APP_NAME} exports"
+EXPORTS = (who.OUTPUTS if who.OUTPUTS.is_dir() else Path.home() / "Downloads") / f"{APP_NAME} exports"
 DEFAULTS = {
     "model": "",              # "" = your Claude Code default
     "panel_w": {},            # side panel width per tab, from dragging its edge ({"view": 640})
@@ -768,8 +768,8 @@ class Api:
         return got[0] if got else ""
 
     def default_new_folder_parent(self):
-        """Where New folder… made one last time, else ~/Claude Outputs if it exists, else home."""
-        for p in (self.settings.get("new_folder_in"), Path.home() / "Claude Outputs"):
+        """Where New folder… made one last time, else ~/Personal Claude Outputs if it exists, else home."""
+        for p in (self.settings.get("new_folder_in"), who.OUTPUTS):
             if p and Path(p).is_dir():
                 return str(p)
         return str(Path.home())
