@@ -1764,6 +1764,7 @@ function onEvent(ev) {
     case "notice": if (S) add(S, el("div", "note", esc(ev.text))); else toast(ev.text, ev.level); break;
     case "compaction": if (S) { add(S, compactionRow(S, ev)); S.lastCompaction = ev; } break;
     case "markup": state.marksUp = !!(ev.marks || []).length; if (!$("#tools-menu").hidden) renderToolsMenu(); break;
+    case "plan_limits": Limits.show(ev.limits); break;
     case "level": $("#mic-btn .lvl").style.transform = `scaleX(${Math.min(1, ev.level * 12)})`; break;
     case "dictating":
       state.dictating = ev.on;

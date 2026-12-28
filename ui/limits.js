@@ -1,8 +1,9 @@
-// Plan limits in the sidebar: the 5-hour and weekly limits of your Claude subscription, for every chat. limits.py asks
-// Claude Code for them; without a subscription there is nothing to show and the area stays hidden.
+// Plan limits in the sidebar: the 5-hour and weekly limits of your Claude subscription, for every chat. They come
+// with each reply; limits.py asks Claude Code only at the start and after use elsewhere, since asking often is refused.
+// Without a subscription there is nothing to show and the area stays hidden.
 const Limits = (() => {
   const NEAR = 80;  // percent used from which a limit gets its warning dot
-  let last = null, later = 0, asking = null;
+  let last = null, asking = null;
   const at = s => new Date(s * 1000);
   const clock = d => d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
   const day = d => d.toDateString() === new Date().toDateString() ? clock(d) : `${d.toLocaleDateString("en-US", { weekday: "short" })} ${clock(d)}`;
@@ -33,13 +34,10 @@ const Limits = (() => {
   }
   // maxAge: seconds the numbers may be old before Claude Code is asked again
   function ask(maxAge) {
-    return asking ||= Promise.resolve(api().plan_limits(maxAge)).then(r => { if (r) { last = r; draw(); } }, () => {}).finally(() => { asking = null; });
+    return asking ||= Promise.resolve(api().plan_limits(maxAge)).then(show, () => {}).finally(() => { asking = null; });
   }
-  // a reply just ended: ask now, or as soon as the last answer is a minute old
-  function used() {
-    clearTimeout(later);
-    later = setTimeout(() => ask(55), Math.max(1500, ((last?.tried || 0) + 60) * 1000 - Date.now()));
-  }
+  function show(r) { if (r && (!last || r.at >= last.at)) { last = r; draw(); } }
+  const used = () => setTimeout(() => ask(300), 1500);  // a reply ended: only asks if no numbers came with it
   function close() {
     const p = $("#limits-pop");
     if (p.hidden) return false;
@@ -51,7 +49,7 @@ const Limits = (() => {
     drawPop();
     p.style.left = `${Math.round(b.right + 12)}px`; p.style.bottom = `${Math.round(innerHeight - b.bottom)}px`;
     p.hidden = false; $("#limits").setAttribute("aria-expanded", "true");
-    ask(30);
+    ask(120);
   }
   function init() {
     $("#limits").onclick = () => close() || open();
@@ -66,5 +64,5 @@ const Limits = (() => {
     }, 30000);
     setTimeout(() => ask(0), 1500);
   }
-  return { init, used, close };
+  return { init, used, show, close };
 })();

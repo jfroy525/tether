@@ -687,6 +687,9 @@ class Session:
         if kind in ("assistant", "stream_event") and not parent and self.status == "idle":
             # Claude started a turn by itself (a background job ended and woke it): show it working until its finish signal
             self._set("running")
+        if kind == "rate_limit_event":  # how much of the plan is used: comes with a reply whenever it changes
+            self.emit({"type": "rate_limits", "info": e.get("rate_limit_info")})
+            return
         if kind == "control_response":
             r = e.get("response", {})
             if str(r.get("request_id", "")).startswith("mcp_"):

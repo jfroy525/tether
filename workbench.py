@@ -150,6 +150,11 @@ class Api:
 
     def _emit(self, ev: dict) -> None:
         t, sid = ev.get("type"), ev.get("sid")
+        if t == "rate_limits":
+            now = self._plan.heard(ev.get("info"))
+            if not now:
+                return
+            ev = {"type": "plan_limits", "limits": now}
         if t == "model_refused":
             self._bg(self._other.refused, ev.get("model") or "", ev.get("status") or 0, ev.get("error") or "")
         if t == "markup":
@@ -614,6 +619,8 @@ class Api:
             out("delta", text=ev.get("text", ""))
         elif t == "text_start" and cur["got"]:
             out("delta", text="\n\n")
+        elif t == "rate_limits":  # a side question uses the plan too
+            self._emit(ev)
         elif t == "permission" and s:  # the hook should have stopped it already
             s.answer(ev.get("rid"), "deny", note="Tools are off for a side question. Answer from the conversation.")
         elif t == "result":

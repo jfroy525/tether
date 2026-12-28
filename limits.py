@@ -86,23 +86,53 @@ def ask(binary: str, timeout: float = 20) -> dict | None:
         p.communicate()
 
 
+def heard(info) -> list[dict]:
+    """The limits Claude Code passes on with a reply (rate_limit_event), as rows. Used comes as a share of 1 here."""
+    got = info.get("unifiedWindows") if isinstance(info, dict) else None
+    rows = []
+    for key, name in MAIN:
+        w = got.get(key) if isinstance(got, dict) else None
+        used = w.get("utilization") if isinstance(w, dict) else None
+        if isinstance(used, (int, float)) and not isinstance(used, bool):
+            rows.append(_row(key, name, {"utilization": round(used * 100, 4), "resets_at": w.get("resetsAt")}))
+    return rows
+
+
 class Limits:
+    """The numbers arrive by themselves with replies (heard). Asking is for the rest: at the start, and after use
+    elsewhere. Anthropic refuses when asked often, so a refusal means waiting 5 minutes, then longer each time."""
+    WAIT, MOST = 300, 3600
+
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        self._asking = threading.Lock()  # one question at a time; never held while a reply's numbers come in
         self._last: dict = {"on": False, "rows": [], "at": 0}
-        self._tried = 0.0
+        self._not_before, self._refused = 0.0, 0
+
+    def heard(self, info) -> dict | None:
+        rows = heard(info)
+        if not rows:
+            return None
+        now = {r["id"]: r for r in (*self._last["rows"], *rows)}  # limits a reply doesn't mention stay as they were
+        first = [k for k, _ in MAIN if k in now]
+        self._last = {"on": True, "rows": [now[k] for k in (*first, *(k for k in now if k not in first))], "at": time.time()}
+        return self._last
 
     def get(self, binary: str | None, max_age: float = 60) -> dict:
-        """The numbers, asked again when they are older than max_age seconds. When asking fails, the last ones stay,
+        """The numbers, asked for when they are older than max_age seconds. When asking fails, the last ones stay,
         with the time they were read."""
-        with self._lock:  # two chats finishing together ask once
-            if binary and time.time() - self._tried >= max_age:
+        with self._asking:  # two chats finishing together ask once
+            now = time.time()
+            if binary and now - self._last["at"] >= max_age and now >= self._not_before:
                 raw = ask(binary)
                 got = read(raw or {})
-                self._tried = time.time()
                 if got:
-                    self._last = {**got, "at": self._tried}
+                    self._refused = 0
+                    if self._last["at"] <= now:  # else a reply brought newer ones meanwhile
+                        self._last = {**got, "at": time.time()}
                 else:  # names only: which part of the answer was missing or new
+                    wait = min(self.MOST, self.WAIT * 2 ** self._refused)
+                    self._refused += 1
+                    self._not_before = time.time() + wait
                     names = sorted((raw or {}).get("rate_limits") or {}) if isinstance((raw or {}).get("rate_limits"), dict) else None
-                    print(f"[limits] no numbers · answered: {raw is not None} · fields: {names}", flush=True)
-            return {**self._last, "tried": self._tried, "now": time.time()}
+                    print(f"[limits] no numbers · answered: {raw is not None} · fields: {names} · next try in {wait // 60} min", flush=True)
+            return dict(self._last)
