@@ -24,6 +24,8 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
+import credits
+import history
 import gateway
 import offlimits
 
@@ -237,6 +239,10 @@ class Session:
         self.resume = resume  # an existing Claude Code session: start the process with --resume
         self.title = title
         self.fork_from = fork_from  # Run separately: start as a copy of this chat under our own id
+        self.pay = ""  # "" = the subscription, "credits" = the API key in the keychain (credits.py)
+        self._paying = ""  # what the running process was started with; a switch waits for a reply to end
+        self._key_used = ""  # which sign-in Claude Code says it used
+        self._cost_was = 0.0  # its running cost total before the reply being counted
         self.extra_settings: dict = {}  # merged into --settings (a side question's hook that turns tools off)
         self.no_persist = False  # a throwaway copy: Claude Code doesn't save it, so it never shows in the list
         # This chat's own instructions, as they stood when this session began. They go in the system prompt and stay
@@ -251,6 +257,7 @@ class Session:
         self.modes = {"permission": "", "fast": "", "fast_reason": ""}  # what Claude Code reports back
         self.status = "idle" if resume else "new"  # new | starting | idle | running | waiting | exited
         self.proc: subprocess.Popen | None = None
+        self._last_proc: subprocess.Popen | None = None  # the one closed last, maybe still stopping
         self.allowed: set[str] = set()  # "always allow in this session"
         self.pending: dict[str, dict] = {}  # permission request id -> request
         self.models: list = []
@@ -284,13 +291,24 @@ class Session:
         binary = find_claude(self.settings.get("claude_path", ""))
         if not binary:
             raise RuntimeError("Couldn't find the claude command. Install Claude Code or set its path in Settings.")
+        if self.pay and not credits.has_key():
+            raise RuntimeError("This chat pays with API credits, but there's no API key. Add one in Settings › API credits, or go back to your plan in the model menu.")
+        self._paying, self._key_used = self.pay, ""
+        if self.pay:
+            if self._last_proc:  # its cost total is saved as it stops, and the new process counts on from there
+                try:
+                    self._last_proc.wait(8)
+                except subprocess.TimeoutExpired:
+                    pass
+            self._cost_was = history.saved_cost(self.sid) or (history.saved_cost(self.fork_from) if self.fork_from else 0.0)
         mcp = {"mcpServers": {"workbench": {"command": sys.executable, "args": [str(HERE / "wb_mcp.py")],
                                             "env": {"FORGE_APP_PID": str(os.getpid()), "ANVIL_SID": self.sid,
                                                     **({"ANVIL_RECALL_DIR": os.environ["ANVIL_RECALL_DIR"]} if os.environ.get("ANVIL_RECALL_DIR") else {}),
-                                                    **({"TETHER_LOOK": os.environ["TETHER_LOOK"]} if os.environ.get("TETHER_LOOK") else {})}}}}
+                                                    **({"TETHER_LOOK": os.environ["TETHER_LOOK"]} if os.environ.get("TETHER_LOOK") else {}),
+                                                    **({"TETHER_PAY": "credits"} if self.pay else {})}}}}
         cmd = [binary, "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
                "--include-partial-messages", "--replay-user-messages", "--permission-prompts", "host", "--permission-prompt-tool", "stdio",
-               "--mcp-config", json.dumps(mcp), "--settings", json.dumps({**who.SETTINGS, **({"fastMode": True} if self.fast and not self.settings.get("fast_unavailable") else {}), **self.extra_settings}),
+               "--mcp-config", json.dumps(mcp), "--settings", json.dumps({**who.SETTINGS, **({"fastMode": True} if self.fast and not self.settings.get("fast_unavailable") else {}), **(credits.flags() if self.pay else {}), **self.extra_settings}),
                "--append-system-prompt", APP_PROMPT + ("\n" + gateway.IGNORE_TOOLS if gateway.is_other(self.model) else "")
                + (INSTRUCT_HEAD + self.instructions if self.instructions else "")]
         # Claude Code saves a session only once it gets a message; one that restarted before that (a model switch,
@@ -371,6 +389,7 @@ class Session:
             self._job_end(j["task_id"], "stopped", "Stopped when Tether closed Claude for this chat")
         p, self.proc = self.proc, None
         if p:
+            self._last_proc = p
             p.tether_closed = True  # Tether stopped it on purpose: its exit is not an error
             try:
                 p.stdin.close()
@@ -378,12 +397,14 @@ class Session:
             except (OSError, ValueError):
                 pass
 
-    def restart(self, model: str | None = None, effort: str | None = None) -> None:
-        """New model or effort: Claude Code takes those at start, so reopen the same session with them."""
+    def restart(self, model: str | None = None, effort: str | None = None, pay: str | None = None) -> None:
+        """New model, effort or way to pay: Claude Code takes those at start, so reopen the same session with them."""
         if model is not None:
             self.model = model
         if effort is not None:
             self.effort = effort
+        if pay is not None:
+            self.pay = pay
         why = self.busy_why() if self.alive else ""
         if why:  # restarting now would cut off the reply, the question or the background work: switch at the next message instead
             self._restart_pending = True
@@ -688,7 +709,8 @@ class Session:
             # Claude started a turn by itself (a background job ended and woke it): show it working until its finish signal
             self._set("running")
         if kind == "rate_limit_event":  # how much of the plan is used: comes with a reply whenever it changes
-            self.emit({"type": "rate_limits", "info": e.get("rate_limit_info")})
+            if not self._paying:  # an API key's own limits aren't the plan's
+                self.emit({"type": "rate_limits", "info": e.get("rate_limit_info")})
             return
         if kind == "control_response":
             r = e.get("response", {})
@@ -728,6 +750,11 @@ class Session:
         if kind == "system":
             if e.get("subtype") == "init":
                 self.api_model = e.get("model") or self.api_model
+                if e.get("apiKeySource") and not self._key_used:
+                    self._key_used = e["apiKeySource"]
+                    if self._paying and self._key_used != "apiKeyHelper":
+                        print(f"[credits] {sid[:8]} asked for the key, got {self._key_used}", file=sys.stderr, flush=True)
+                        self.emit({"type": "notice", "sid": sid, "text": "Claude Code didn't use your API key, so this reply isn't paid with credits."})
                 self.loaded["skills"] = list(e.get("skills") or [])
                 self.loaded["plugins"] = [x.get("name") for x in e.get("plugins") or [] if x.get("name") and x.get("path") != "builtin"]
                 self.emit({"type": "loaded", "sid": sid})
@@ -853,6 +880,17 @@ class Session:
             self._modes(None, e.get("fast_mode_state"), e.get("fast_mode_disabled_reason"))
             if e.get("total_cost_usd") is not None:
                 self.live_cost = {"usd": e.get("total_cost_usd"), "models": e.get("modelUsage") or {}}
+                if self._paying and self._key_used == "apiKeyHelper":  # a running total: this reply is what it grew by
+                    total = float(e["total_cost_usd"])
+                    self.emit({"type": "spent", "sid": sid, "usd": total - self._cost_was if total >= self._cost_was else total})
+                    self._cost_was = total
+            if self._paying and e.get("is_error"):
+                said = str(e.get("result") or "")
+                if credits.LOW.search(said):
+                    self.emit({"type": "credits_out", "sid": sid})
+                    e = {**e, "result": "Your API credits ran out before Claude finished."}
+                elif e.get("api_error_status") == 401:
+                    e = {**e, "result": "Anthropic didn't accept your API key. Check it in Settings › API credits."}
             for rid in list(self.pending):  # nothing left to ask about
                 self.pending.pop(rid, None)
                 self.emit({"type": "permission_done", "sid": sid, "rid": rid, "choice": "gone"})

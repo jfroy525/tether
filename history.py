@@ -500,6 +500,19 @@ def last_message_time(sid: str) -> float:
     return 0.0
 
 
+def saved_cost(sid: str) -> float:
+    """The running cost total Claude Code last saved for a session, which it counts on from when the session is reopened."""
+    f, best = find_file(sid) if sid else None, 0.0
+    try:
+        with f.open("rb") as fh:
+            for line in fh:
+                if b'"cost-state"' in line[:40]:
+                    best = float(json.loads(line).get("totalCostUSD") or 0)
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return best
+
+
 def last_context(sid: str) -> tuple[int, str]:
     """(tokens in context, model) at the last main-thread reply, read from the end of the file only."""
     f = find_file(sid)

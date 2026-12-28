@@ -156,7 +156,7 @@ html.hl-fx-marker .hl-box { animation: hl-paint .32s cubic-bezier(.3, .6, .45, 1
 .icb.on { color: var(--accent); background: var(--accent-soft); }
 svg.i { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-input[type=search], input[type=text], input[type=number], textarea.field, .pick-filter {
+input[type=search], input[type=text], input[type=password], input[type=number], textarea.field, .pick-filter {
   height: var(--ctl-h); background: var(--field); border: 1px solid var(--line-2); border-radius: 9px;
   padding: 0 10px; outline: none; font-size: var(--fs-ctl); }
 input:focus, textarea.field:focus, .pick-filter:focus { border-color: var(--accent-line); }
@@ -278,6 +278,20 @@ body:not(.dark) .seg .thumb { background: #fff; }
 .lim.out .n::before, .lim.out .track i { background: var(--danger); }
 #limits-pop { position: fixed; margin: 0; width: 290px; min-width: 0; max-height: 70vh; padding: 13px 14px 11px; --ox: 0; }
 #limits-pop .lim + .lim { margin-top: 11px; }
+/* API credits (credits.js): the line above the message box, the menu's amount, the key in Settings */
+#pay-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--pop-solid); border: 1px solid var(--pane-line);
+  box-shadow: var(--shadow-pane); color: var(--text); animation: pay-in .35s var(--soft); }
+#pay-bar[hidden] { display: none; }
+#pay-bar .d { width: 7px; height: 7px; border-radius: 50%; background: var(--warn); flex: none; } #pay-bar .d.ok { background: var(--ok); } #pay-bar .d.out { background: var(--danger); }
+#pay-bar .t { flex: 1; min-width: 0; } #pay-bar .btn { flex: none; } #pay-bar .icb { width: 28px; height: 28px; margin-left: -4px; }
+@keyframes pay-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { #pay-bar { animation: none; } }
+.run-chip .pay-w { color: var(--accent); }
+.compose-tools.tiny .run-chip .pay-w { font-size: 0; } .compose-tools.tiny .run-chip .pay-w::after { content: "$"; font-size: var(--fs-meta); }  /* room for the model name */
+.run-menu .hd .amt { margin-left: auto; font-weight: 400; font-size: var(--fs-meta); }
+.run-pay button:disabled { opacity: .45; cursor: default; }
+.setrow .pay-key input { width: 200px; } .pay-num { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.pay-said { margin: 8px 0; font-size: var(--fs-meta); color: var(--text-2); } .pay-said.bad { color: var(--danger); }
 #limits-pop .upd-at { margin-top: 11px; font-size: var(--fs-meta); color: var(--text-3); }
 .side-foot { border-top: 1px solid var(--line); padding: 8px 10px; display: flex; align-items: center; gap: 4px; }
 .side-foot .icb { width: 28px; height: 28px; }

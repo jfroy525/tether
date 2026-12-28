@@ -127,7 +127,7 @@ function markPlace(S) {  // remember the block at the top of the view, for a lat
   S.place = hit;
 }
 function makeSession(info) {
-  const S = { sid: info.sid, cwd: info.cwd, title: info.title || "", status: info.status || "saved", model: info.model || "", permMode: info.perm_mode || "", fast: !!info.fast, modes: {},
+  const S = { sid: info.sid, cwd: info.cwd, title: info.title || "", status: info.status || "saved", model: info.model || "", permMode: info.perm_mode || "", fast: !!info.fast, pay: info.pay || "", payLimit: info.pay_limit || "", modes: {},
     effort: info.effort || "", context: info.context || info.ctx_usage?.totalTokens || 0, ctxUsage: info.ctx_usage?.totalTokens ? info.ctx_usage : null, commands: [], draft: "", attachments: [], tools: new Map(),
     perms: new Map(), jobs: new Map(), cur: null, think: null, stick: true, started: 0, lastActive: Date.now() / 1000,
     ins: { text: info.instructions || "", draft: null, open: false } };  // this chat's own instructions (instruct.js)
@@ -1765,6 +1765,7 @@ function onEvent(ev) {
     case "compaction": if (S) { add(S, compactionRow(S, ev)); S.lastCompaction = ev; } break;
     case "markup": state.marksUp = !!(ev.marks || []).length; if (!$("#tools-menu").hidden) renderToolsMenu(); break;
     case "plan_limits": Limits.show(ev.limits); break;
+    case "credits": Credits.show(ev.credits); break;
     case "level": $("#mic-btn .lvl").style.transform = `scaleX(${Math.min(1, ev.level * 12)})`; break;
     case "dictating":
       state.dictating = ev.on;
@@ -2453,6 +2454,7 @@ function syncComposer(S) {
   $("#model-sel").value = S.model || "";
   $("#effort-sel").value = S.effort || "";
   syncModes(S);
+  Credits.sync();
   showCtx(S);
 }
 // One menu next to Send for model, effort and permission mode. It drives the three hidden selects, so their
@@ -2481,10 +2483,10 @@ function switchLine(text) {
 function syncRun() {
   const model = modelFull($("#model-sel").selectedOptions[0]) || "Default model";
   const eff = $("#effort-sel").value, mode = $("#mode-sel").value;
-  const risky = mode === "bypassPermissions";
+  const risky = mode === "bypassPermissions", paid = !!state.open.get(state.active)?.pay;
   // the model name shortens with "…" first; a narrow box then drops effort, then mode (a red dot stands in for Bypass)
-  $("#run-btn .lbl").innerHTML = `<span class="m">${esc(model.replace(/^Default model$/, "Default"))}</span><span class="rest"><span class="e">${eff ? ` · ${esc(EFFORT_SHORT[eff])}` : ""}</span><span class="p"> · <span class="${risky ? "risky" : ""}">${esc(MODE_SHORT[mode] || mode)}</span></span></span>${risky ? '<span class="rk"></span>' : ""}`;
-  $("#run-btn").title = `${model} · ${EFFORT_FULL[eff] || "Default"} effort · ${MODE_SHORT[mode] || mode}. Model, effort and permission mode (⇧Tab cycles the mode)`;
+  $("#run-btn .lbl").innerHTML = `<span class="m">${esc(model.replace(/^Default model$/, "Default"))}</span><span class="rest"><span class="e">${eff ? ` · ${esc(EFFORT_SHORT[eff])}` : ""}</span><span class="p"> · <span class="${risky ? "risky" : ""}">${esc(MODE_SHORT[mode] || mode)}</span></span>${paid ? ' · <span class="pay-w">Credits</span>' : ""}</span>${risky ? '<span class="rk"></span>' : ""}`;
+  $("#run-btn").title = `${model} · ${EFFORT_FULL[eff] || "Default"} effort · ${MODE_SHORT[mode] || mode}${paid ? " · paid with API credits" : ""}. Model, effort and permission mode (⇧Tab cycles the mode)`;
   if (!$("#run-menu").hidden) renderRunMenu();
 }
 function renderRunMenu() {
@@ -2516,6 +2518,7 @@ function renderRunMenu() {
     ${[...$("#mode-sel").options].map(o => opt("#mode-sel", o, o.value === "bypassPermissions" ? " risky" : "")).join("")}</div></div>
     <div class="sep"></div><div class="hd">Effort</div>
     <div class="seg run-eff">${[...$("#effort-sel").options].map(o => `<button data-sel="#effort-sel" data-v="${o.value}" class="${o.value === $("#effort-sel").value ? "on" : ""}">${EFFORT_SHORT[o.value]}</button>`).join("")}</div>
+    ${Credits.menu(state.open.get(state.active))}
     ${state.open.get(state.active) ? `<div class="sep"></div><div class="hd">Context</div><div id="run-ctx" class="run-ctx"></div>` : ""}`;
   const inUse = m.querySelector(".run-models .it.on");
   if (inUse) { const L = m.querySelector(".run-models"); L.scrollTop = Math.max(0, inUse.offsetTop - L.offsetTop - L.clientHeight + inUse.offsetHeight + 8); }  // the model in use is in view
@@ -2540,6 +2543,7 @@ function renderRunMenu() {
     syncRun();
   });
   const S = state.open.get(state.active);
+  m.querySelectorAll("[data-pay]").forEach(n => n.onclick = e => { e.stopPropagation(); Credits.set(S, !!n.dataset.pay); });
   if (S && $("#run-ctx")) { renderCtx(S); if (typed) $("#ctx-focus").value = typed; }
   fitRunMenu();
 }
@@ -3936,6 +3940,7 @@ async function settingsDialog() {
       + row("Effort for new chats", `<select data-k="effort">${opts([["", "Claude Code default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]], s.effort)}</select>`)
       + row("Start new sessions in", `<select data-k="perm_mode">${opts([["", "Claude Code default"], ...[...$("#mode-sel").options].map(o => [o.value, o.text])], s.perm_mode)}</select>`,
       "Also applies when you open a past session. The mode menu by the message box changes only the session you're in"))}
+    ${Credits.settings(s, row)}
     ${sec("Appearance", row("Theme", `<select data-k="theme">${opts([["system", "Match system"], ["dark", "Dark"], ["light", "Light"]], s.theme)}</select>`)
       + row("Transparency", `<span class="range-pick"><input type="range" min="0" max="100" step="1" data-k="transparency" value="${esc(s.transparency ?? 71)}"><span class="mono">${esc(s.transparency ?? 71)}%</span></span>`, "How much of your desktop shows through the window. 0 is a solid window")
       + row("Frost", `<span class="range-pick"><input type="range" min="0" max="100" step="1" data-k="frost" value="${esc(s.frost ?? 48)}"><span class="mono">${esc(s.frost ?? 48)}%</span></span>`, "How strongly the desktop behind the window is blurred. 0 is sharp, 50 is the macOS default")
@@ -3980,6 +3985,7 @@ async function settingsDialog() {
     </section>
     <div class="modal-acts"><button class="btn ghost" data-close>Cancel</button><button class="btn primary" data-save>Save</button></div>`);
   sheetNav(box);
+  Credits.wire(box);
   box.querySelectorAll("[data-mac]").forEach(b => b.onclick = () => api().open_mac_settings(b.dataset.mac));
   box.querySelector("#report-btn").onclick = () => reportProblem(state.active || "");
   renderUpdRow();
@@ -4023,7 +4029,7 @@ async function settingsDialog() {
     const out = { panel_kinds: [...box.querySelectorAll("[data-kind]:checked")].map(i => i.dataset.kind) };
     box.querySelectorAll("[data-k]").forEach(i => {
       const k = i.dataset.k;
-      out[k] = i.type === "checkbox" ? i.checked : ["mark_linger", "history_days", "auto_fresh", "text_size", "chat_width", "transparency", "frost"].includes(k) ? Number(i.value)
+      out[k] = i.type === "checkbox" ? i.checked : ["credits_month", "credits_day", "mark_linger", "history_days", "auto_fresh", "text_size", "chat_width", "transparency", "frost"].includes(k) ? Number(i.value)
         : k === "pinned" ? i.value.split("\n").map(x => x.trim()).filter(Boolean)
         : k === "accent" ? (/^#?[0-9a-f]{6}$/i.test(i.value.trim()) ? "#" + i.value.trim().replace("#", "").toUpperCase() : "") : i.value;
     });
@@ -4154,7 +4160,7 @@ function wire() {
   $("#model-sel").onchange = $("#effort-sel").onchange = () => {
     const S = state.open.get(state.active);
     if (!S) return;
-    const was = S.inner.lastElementChild?.classList.contains("switch") ? S.inner.lastElementChild : null;
+    const was = S.inner.lastElementChild?.from ? S.inner.lastElementChild : null;  // the last line is a model switch, not another kind
     const from = was ? was.from : runLabel(S.model, S.effort);
     S.model = $("#model-sel").value; S.effort = $("#effort-sel").value;
     const to = runLabel(S.model, S.effort);
@@ -4441,6 +4447,7 @@ window.addEventListener("pywebviewready", async () => {
   wire();
   Extras.init();
   Limits.init();
+  Credits.init();
   applyTheme(r.settings.theme);
   applyText(r.settings.text_size, r.settings.bold_accent);
   applyWidth(r.settings.chat_width);

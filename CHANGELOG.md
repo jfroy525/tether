@@ -5,6 +5,11 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-28 · Pay for a chat with API credits
+- If your plan comes with monthly API credits, add the account's key in Settings › API credits. It stays in your Mac's keychain.
+- The model menu then has a Pay with row for each chat: your plan or API credits. The sidebar shows about how much you've spent.
+- When you hit a plan limit, a line above the message box offers the credits. When the limit resets or the credits run out, it offers the way back. Nothing switches until you click.
+
 ## 2026-12-28 · Plan limits keep up during long replies
 - The 5-hour and weekly limits now move while Claude is working. The numbers come with Claude's replies, so Tether asks for them far less often.
 

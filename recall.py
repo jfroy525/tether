@@ -11,6 +11,7 @@ passages and answers in a few lines with where each fact came from, so the main 
 from __future__ import annotations
 
 import who  # first: clears work keys, sets the personal folder
+import credits
 import json
 import os
 import re
@@ -439,7 +440,8 @@ def claude_call(system: str, prompt: str, model: str = "haiku", timeout: int = 9
     env.setdefault("CLAUDE_CODE_MAX_RETRIES", "3")  # a refused call fails in seconds, not after the default ten tries
     cmd = [os.environ.get("ANVIL_CLAUDE", "claude"), "-p", "--model", model, "--system-prompt", system, "--tools", "",
            "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands",
-           "--setting-sources", "user" if env.get("ANTHROPIC_BASE_URL") else "", "--output-format", "json"]
+           "--setting-sources", "user" if env.get("ANTHROPIC_BASE_URL") else "", "--output-format", "json",
+           *(["--settings", json.dumps(credits.flags())] if credits.using() else [])]
     t0 = time.time()
     try:
         p = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout, env=env, cwd=str(Path.home()))
@@ -449,6 +451,8 @@ def claude_call(system: str, prompt: str, model: str = "haiku", timeout: int = 9
         r = json.loads(p.stdout)
     except ValueError:
         return {"text": "", "cost": 0.0, "seconds": round(time.time() - t0, 1), "error": (p.stderr or p.stdout)[:300]}
+    if credits.using():
+        credits.add(float(r.get("total_cost_usd") or 0))
     return {"text": (r.get("result") or "").strip(), "cost": r.get("total_cost_usd") or 0.0, "seconds": round(time.time() - t0, 1),
             "error": "" if not r.get("is_error") else r.get("result", "")}
 

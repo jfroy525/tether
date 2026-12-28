@@ -53,7 +53,8 @@ def read(resp: dict) -> dict:
     for r in rows + more:
         if r and r["name"] not in seen:
             seen.add(r["name"]); out.append(r)
-    return {"on": True, "rows": out} if out else {}
+    plan = str(resp.get("subscription_type") or "").replace("claude_", "").replace("_", " ").strip().title()
+    return {"on": True, "rows": out, **({"plan": plan} if plan else {})} if out else {}
 
 
 def ask(binary: str, timeout: float = 20) -> dict | None:
@@ -95,6 +96,9 @@ def heard(info) -> list[dict]:
         used = w.get("utilization") if isinstance(w, dict) else None
         if isinstance(used, (int, float)) and not isinstance(used, bool):
             rows.append(_row(key, name, {"utilization": round(used * 100, 4), "resets_at": w.get("resetsAt")}))
+    kind, names = info.get("rateLimitType") if isinstance(info, dict) else None, dict(MAIN + tuple((k, f"Weekly limit, {n}") for k, n in MODELS))
+    if kind in names and info.get("status") == "rejected":  # this one stopped the message, whatever the share says
+        rows = [r for r in rows if r["id"] != kind] + [_row(kind, names[kind], {"utilization": 100, "resets_at": info.get("resetsAt")})]
     return rows
 
 
@@ -114,7 +118,7 @@ class Limits:
             return None
         now = {r["id"]: r for r in (*self._last["rows"], *rows)}  # limits a reply doesn't mention stay as they were
         first = [k for k, _ in MAIN if k in now]
-        self._last = {"on": True, "rows": [now[k] for k in (*first, *(k for k in now if k not in first))], "at": time.time()}
+        self._last = {**self._last, "on": True, "rows": [now[k] for k in (*first, *(k for k in now if k not in first))], "at": time.time()}
         return self._last
 
     def get(self, binary: str | None, max_age: float = 60) -> dict:

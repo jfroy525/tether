@@ -42,6 +42,7 @@ import notifier
 import mini
 import updater
 import cc_update
+import credits
 import desk
 import screen
 import lift
@@ -60,6 +61,8 @@ DEFAULTS = {
     "panel_w": {},            # side panel width per tab, from dragging its edge ({"view": 640})
     "new_folder_in": "",      # where New folder… last made one; "" = not used yet
     "effort": "",
+    "credits_month": 100,     # API credits: dollars that come with the plan each month
+    "credits_day": 0,         # the day of the month they renew; 0 = not set
     "newest_models": False,   # model menu: for other companies, only the newest version of each kind of model
     "show_thinking": True,
     "keep_notes": True,
@@ -155,6 +158,12 @@ class Api:
             if not now:
                 return
             ev = {"type": "plan_limits", "limits": now}
+        if t == "spent":
+            credits.add(ev.get("usd") or 0)
+            ev = {"type": "credits", "credits": self.credits_state()}
+        if t == "credits_out":
+            credits.mark_out(int(self.settings.get("credits_day") or 0))
+            ev = {"type": "credits", "credits": self.credits_state()}
         if t == "model_refused":
             self._bg(self._other.refused, ev.get("model") or "", ev.get("status") or 0, ev.get("error") or "")
         if t == "markup":
@@ -304,6 +313,7 @@ class Api:
             m = {}
         return {"titles": m.get("titles") or {}, "pinned": m.get("pinned") or [], "archived": m.get("archived") or [],
                 "models": m.get("models") or {},  # {sid: [model, effort]}: a reopened chat keeps its own, not the last pick
+                "pay": m.get("pay") or {},        # {sid: {"limit": name}}: chats that pay with API credits, and the plan limit that led to it
                 "modes": m.get("modes") or {},    # {sid: permission mode} picked in that chat
                 "repos": m.get("repos") or {},    # {sid: repo top} picked in the repo menu, when a chat worked in several
                 "view": m.get("view") or {},      # {sid: [{path, title}]} files you moved into the View tab
@@ -325,6 +335,10 @@ class Api:
                 self._sessions[sid].title = str(value).strip()[:120]
         elif key == "model":
             m["models"][sid] = list(value)
+        elif key == "pay":  # None: the plan
+            m["pay"].pop(sid, None)
+            if value is not None:
+                m["pay"][sid] = {"limit": str(value.get("limit") or "")}
         elif key == "perm_mode":
             m["modes"][sid] = str(value)
         elif key == "repo":
@@ -479,6 +493,7 @@ class Api:
             if sid in self._meta()["modes"]:  # the mode you picked in this chat, not the default for new ones
                 s.perm_mode = self._meta()["modes"][sid]
             s.instructions = (self._meta()["instructions"].get(sid) or {}).get("base", "")
+            s.pay = "credits" if sid in self._meta()["pay"] and credits.has_key() else ""
             if saved:
                 s.model, s.effort = saved[0], saved[1]
             else:  # opened before Tether kept per-chat models: the model of its last reply, your default effort
@@ -489,7 +504,7 @@ class Api:
             self._sessions[sid] = s
         return {"sid": sid, "cwd": s.cwd, "status": s.status, "model": s.model, "effort": s.effort, "perm_mode": s.perm_mode, "fast": s.fast,
                 "items": self._items(sid), "parts": recall.lineage(sid)[1:], "context": s.context_tokens,
-                "ctx_usage": s.ctx_usage or (None if pending else self._estimate(sid)), "pending_fresh": pending,
+                "ctx_usage": s.ctx_usage or (None if pending else self._estimate(sid)), "pending_fresh": pending, **self._pay_info(s),
                 "jobs": list(s.jobs.values()), "instructions": (self._meta()["instructions"].get(sid) or {}).get("text", "")}
 
     def job_output(self, sid, task_id, path="", max_bytes=60_000):
@@ -523,7 +538,7 @@ class Api:
         s = engine.Session(self._emit, cwd, self.settings)
         self._sessions[s.sid] = s
         return {"sid": s.sid, "cwd": cwd, "status": s.status, "model": s.model, "effort": s.effort, "perm_mode": s.perm_mode, "fast": s.fast, "items": [],
-                "instructions": ""}
+                "instructions": "", **self._pay_info(s)}
 
     SIDE_NOTE = ("[Tether side task] This chat is a copy, made so the message below can run alongside the original. "
                  "The original chat is still working on its own task in the same folder: don't continue or redo that task, "
@@ -539,6 +554,7 @@ class Api:
         s = engine.Session(self._emit, p.cwd, self.settings, fork_from=sid)
         s.model, s.effort, s.perm_mode, s.fast = p.model, p.effort, p.perm_mode, p.fast
         s.instructions = p.instructions  # the same system prompt, so the copy reads the chat from the prompt cache
+        self._pay_like(s, sid)
         s.title = (text or "Side task").strip().splitlines()[0][:70]
         self._sessions[s.sid] = s
         ins = self._meta()["instructions"].get(sid)
@@ -558,7 +574,7 @@ class Api:
             return {"error": str(exc)}
         given()
         return {"sid": s.sid, "cwd": s.cwd, "status": s.status, "model": s.model, "effort": s.effort, "perm_mode": s.perm_mode,
-                "fast": s.fast, "title": s.title, "items": items, "parts": recall.lineage(sid)[1:],
+                "fast": s.fast, "title": s.title, **self._pay_info(s), "items": items, "parts": recall.lineage(sid)[1:],
                 "instructions": (ins or {}).get("text", "")}
 
     # ----- side questions (/btw, ⌘/) -----
@@ -583,7 +599,7 @@ class Api:
         size = f.stat().st_size
         cur = self._side.get(sid)
         # the chat moved on (or its model changed) since the copy was made: copy it again so the answer is current
-        if cur and (not cur["s"].alive or cur["size"] != size or cur["run"] != (p.model, p.effort, p.fast)):
+        if cur and (not cur["s"].alive or cur["size"] != size or cur["run"] != (p.model, p.effort, p.fast, p.pay)):
             cur["s"].close()
             cur = None
         prompt = self.SIDEQ_NOTE + "Question: " + str(text or "").strip()
@@ -591,10 +607,11 @@ class Api:
             if earlier:  # a fresh copy doesn't know the earlier side questions; give it the gist
                 past = "\n\n".join(f"Q: {str(x.get('q', ''))[:400]}\nA: {str(x.get('a', ''))[:1200]}" for x in earlier[-4:])
                 prompt = self.SIDEQ_NOTE + "Earlier side questions:\n\n" + past + "\n\nQuestion: " + str(text or "").strip()
-            cur = {"qid": qid, "size": size, "run": (p.model, p.effort, p.fast), "got": False, "t0": time.time()}
+            cur = {"qid": qid, "size": size, "run": (p.model, p.effort, p.fast, p.pay), "got": False, "t0": time.time()}
             s = engine.Session(lambda ev, c=cur: self._side_event(sid, c, ev), p.cwd, self.settings, fork_from=sid)
             s.model, s.effort, s.perm_mode, s.fast = p.model, p.effort, p.perm_mode, p.fast
             s.instructions = p.instructions  # same system prompt as the chat, or the copy pays for all of it again
+            s.pay = p.pay
             s.title = "Side question"
             s.extra_settings, s.no_persist = self.SIDEQ_HOOK, True
             cur["s"] = s
@@ -619,7 +636,7 @@ class Api:
             out("delta", text=ev.get("text", ""))
         elif t == "text_start" and cur["got"]:
             out("delta", text="\n\n")
-        elif t == "rate_limits":  # a side question uses the plan too
+        elif t in ("rate_limits", "spent", "credits_out"):  # a side question uses the plan, or the credits, too
             self._emit(ev)
         elif t == "permission" and s:  # the hook should have stopped it already
             s.answer(ev.get("rid"), "deny", note="Tools are off for a side question. Answer from the conversation.")
@@ -907,6 +924,65 @@ class Api:
         if line:  # the "Switched to …" line, kept so it's still in the chat after reopening
             self._switch_line(sid, line, replace)
 
+    # ----- paying with API credits (credits.py, ui/credits.js) -----
+
+    def set_pay(self, sid, on, line="", replace=False, limit=""):
+        """This chat pays with the API key's credits, or with the plan again."""
+        if on and not credits.has_key():
+            return {"error": "Add your API key in Settings › API credits first."}
+        s = self._sessions.get(sid)
+        self.set_meta(sid, "pay", {"limit": limit} if on else None)
+        if line:
+            self._switch_line(sid, line, replace)
+        if s:
+            self._bg(self._repay, s, "credits" if on else "")
+        return {"ok": True}
+
+    def _repay(self, s, pay):
+        try:
+            s.restart(pay=pay)
+        except (OSError, RuntimeError) as exc:
+            self._emit({"type": "error", "sid": s.sid, "text": str(exc)})
+
+    def _pay_info(self, s) -> dict:
+        return {"pay": s.pay, "pay_limit": (self._meta()["pay"].get(s.sid) or {}).get("limit", "") if s.pay else ""}
+
+    def _pay_like(self, s, sid) -> None:
+        """A chat made from another one pays the same way."""
+        old = self._sessions.get(sid)
+        if old and old.pay:
+            s.pay = old.pay
+            self.set_meta(s.sid, "pay", self._meta()["pay"].get(sid) or {})
+
+    def credits_state(self):
+        return credits.state(self.settings)
+
+    def credits_save(self, key):
+        r = credits.save(key, engine.find_claude(self.settings.get("claude_path", "")))
+        return self._credits_said(r)
+
+    def credits_check(self):
+        r = credits.check(engine.find_claude(self.settings.get("claude_path", "")))
+        return self._credits_said(r)
+
+    def _credits_said(self, r):
+        if r.get("low"):
+            credits.mark_out(int(self.settings.get("credits_day") or 0))
+        st = self.credits_state()
+        self._emit({"type": "credits", "credits": st})
+        return {**r, "credits": st}
+
+    def credits_remove(self):
+        """Take the key out of the keychain; every chat that used it goes back to the plan."""
+        credits.remove()
+        m = self._meta()
+        m["pay"] = {}
+        self.META_FILE.write_text(json.dumps(m, indent=1))
+        for s in list(self._sessions.values()):
+            if s.pay:
+                self._bg(self._repay, s, "")
+        return self._credits_said({"ok": True})
+
     def _items(self, sid, n=600):
         return history.transcript(sid, n, self._meta()["switches"].get(sid))
 
@@ -1171,8 +1247,12 @@ class Api:
         def run():
             self._notes_busy.add(sid)
             self._emit({"type": "notes", "sid": sid, "busy": True})
+            on = bool(getattr(self._sessions.get(sid), "pay", ""))
             try:
-                r = notes.update(sid, progress=lambda i, n: self._emit({"type": "notes", "sid": sid, "busy": True, "done": i, "of": n}))
+                with credits.paying(on):
+                    r = notes.update(sid, progress=lambda i, n: self._emit({"type": "notes", "sid": sid, "busy": True, "done": i, "of": n}))
+                if on:
+                    self._emit({"type": "credits", "credits": self.credits_state()})
             except Exception as exc:  # noqa: BLE001
                 r = {"error": str(exc)}
             finally:
@@ -1225,7 +1305,8 @@ class Api:
         cwd = old.cwd if old else next((s["cwd"] for s in history.list_sessions(365) if s["id"] == sid), str(Path.home()))
         title = self._meta()["titles"].get(sid) or (old.title if old else "") or "the previous session"
         self.notes_update(sid, wait=True)
-        md, checked = notes.render_fresh(recall.lineage(sid))
+        with credits.paying(bool(old and old.pay)):
+            md, checked = notes.render_fresh(recall.lineage(sid))
         last = history.last_compaction(sid).get("summary", "")
         keep = []
         for name in ("Current Work", "Pending Tasks", "Optional Next Step"):  # the parts of the last summary that say where it was
@@ -1245,7 +1326,8 @@ class Api:
             n = self._sessions[new]
             n.model, n.effort, n.perm_mode, n.fast = old.model, old.effort, old.perm_mode, old.fast
             self.set_meta(new, "model", [n.model, n.effort]); self.set_meta(new, "perm_mode", n.perm_mode)
-            r.update(model=n.model, effort=n.effort, perm_mode=n.perm_mode)
+            self._pay_like(n, sid)
+            r.update(model=n.model, effort=n.effort, perm_mode=n.perm_mode, **self._pay_info(n))
         ins = (self._meta()["instructions"].get(sid) or {}).get("text", "")
         if ins:  # the chat's instructions carry over word for word, now in the new part's system prompt
             self._sessions[new].instructions = ins
@@ -2346,6 +2428,7 @@ class Api:
             AppHelper.callAfter(notifier.setup, self._notice_clicked)
         self._dictation.warm(self.settings["whisper_model"])
         panel.refresh()
+        self._emit({"type": "credits", "credits": self.credits_state()})
         return self.settings
 
     def _save(self) -> None:
