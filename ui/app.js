@@ -2811,7 +2811,7 @@ const BUSY_ELSEWHERE_SECONDS = 120;
 async function checkElsewhere(S) {
   if (S.status === "new") return "send";
   const a = await api().session_activity(S.sid);
-  const elsewhere = a.where && !["Tether", "Tether", "JordCode", "Claude Workbench"].includes(a.where);
+  const elsewhere = a.where && !["Tether Personal", "Tether", "JordCode", "Claude Workbench"].includes(a.where);
   const recent = elsewhere && a.ago != null && a.ago < BUSY_ELSEWHERE_SECONDS;
   if (!recent && !a.stale) return "send";
   const when = a.ago == null ? "" : a.ago < 60 ? `${a.ago}s ago` : `${Math.round(a.ago / 60)} min ago`;
