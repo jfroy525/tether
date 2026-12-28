@@ -5,6 +5,9 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-28 · Context readings work again
+- The plan limits display broke the context meter and opening saved chats, and showed "Couldn't show an event: 'Limits' object is not callable". Fixed.
+
 ## 2026-12-28 · Off-limits folders
 - You can list GitHub owners and folders this Tether stays out of. They leave the start screen and search, and chats don't start in them.
 
