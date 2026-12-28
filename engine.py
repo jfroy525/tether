@@ -25,6 +25,7 @@ from typing import Callable
 from urllib.parse import urlparse
 
 import gateway
+import offlimits
 
 HERE = Path(__file__).resolve().parent
 SEARCH_PATHS = ["/opt/homebrew/bin/claude", "/usr/local/bin/claude", "~/.local/bin/claude", "~/.claude/local/claude"]
@@ -277,6 +278,9 @@ class Session:
     # ----- process -----
 
     def _start(self) -> None:
+        no = offlimits.why(self.cwd)  # every chat, copy and side question starts here
+        if no:
+            raise RuntimeError(no)
         binary = find_claude(self.settings.get("claude_path", ""))
         if not binary:
             raise RuntimeError("Couldn't find the claude command. Install Claude Code or set its path in Settings.")

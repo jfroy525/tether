@@ -32,6 +32,7 @@ import gateway
 import history
 import limits
 import notes
+import offlimits
 import panel
 import recall
 import slim
@@ -511,6 +512,9 @@ class Api:
         cwd = str(Path(cwd).expanduser())
         if not Path(cwd).is_dir():
             return {"error": f"No folder at {cwd}"}
+        no = offlimits.why(cwd)
+        if no:
+            return {"error": no}
         s = engine.Session(self._emit, cwd, self.settings)
         self._sessions[s.sid] = s
         return {"sid": s.sid, "cwd": cwd, "status": s.status, "model": s.model, "effort": s.effort, "perm_mode": s.perm_mode, "fast": s.fast, "items": [],
@@ -1414,7 +1418,7 @@ class Api:
     # ----- repos -----
 
     def discover_repos(self):
-        return [{**r, "short": engine.short(r["cwd"])} for r in repos.discover()]
+        return [{**r, "short": engine.short(r["cwd"])} for r in repos.discover() if not offlimits.why(r["cwd"])]
 
     def repo_status(self, cwd):
         return repos.status(cwd)

@@ -5,6 +5,9 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-28 · Off-limits folders
+- You can list GitHub owners and folders this Tether stays out of. They leave the start screen and search, and chats don't start in them.
+
 ## 2026-12-26 · Plan limits in the sidebar
 - The bottom of the sidebar shows how much of your 5-hour and weekly limits is used and when each resets. Click it for the time left and any limit for one model.
 - A dot appears when a limit is 80% used or used up. Checking sends Claude no message, and the area stays hidden until you're signed in with a subscription.
