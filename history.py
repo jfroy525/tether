@@ -174,7 +174,9 @@ def transcript(sid: str, max_items: int = 600, marks: list[dict] | None = None) 
                             if bg and not it.get("agent"):  # a background job: its end arrives later as a task notification
                                 it["job"] = {"task_id": bg.group(1), "output_file": bg.group(2), "status": "unknown",
                                              "description": it["label"], "started": _ts(e.get("timestamp")), "ended": None, "summary": "", "exit": None}
-                            if it.get("agent") and isinstance(r, dict):
+                            if it["name"] == "SendMessage" and isinstance(r, dict) and r.get("resumedAgentId"):
+                                _woken(items, it, f.parent / sid, r["resumedAgentId"])
+                            elif it.get("agent") and isinstance(r, dict):
                                 it["agent_id"] = r.get("agentId")
                                 it["agent_type"] = r.get("agentType") or it["agent"].get("type")
                                 it["status"] = "running" if r.get("status") == "async_launched" else r.get("status") or ("failed" if b.get("is_error") else "completed")
@@ -601,6 +603,24 @@ def _ts(stamp) -> float | None:
         return datetime.fromisoformat(str(stamp).replace("Z", "+00:00")).timestamp()
     except ValueError:
         return None
+
+
+def _woken(items: list[dict], it: dict, folder: Path, aid: str) -> None:
+    """A message that woke a stopped agent: from here on it's that agent's lane, named as it was when it first started."""
+    first = next((x for x in items if x.get("agent_id") == aid), None)
+    try:
+        meta = {} if first or "/" in aid else json.loads((folder / "subagents" / f"agent-{aid}.meta.json").read_text())
+    except (OSError, ValueError):
+        meta = {}
+    try:
+        inp = json.loads(it["input"])
+    except ValueError:  # a long message, cut short when it was saved
+        inp = {}
+    was = first["agent"] if first else {}
+    kind = (first or {}).get("agent_type") or meta.get("agentType") or "agent"
+    it.update(agent_id=aid, agent_type=kind, status="running", output="",
+              agent={"type": kind, "description": was.get("description") or meta.get("description") or inp.get("summary") or "Sub-task",
+                     "prompt": str(inp.get("message") or "")[:6000], "background": True, "woken": True})
 
 
 def _agent_done(items: list[dict], tools: dict[str, int], text: str, stamp=None) -> None:

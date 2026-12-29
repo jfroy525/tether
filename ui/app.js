@@ -750,7 +750,7 @@ function agDur(ms) { const s = Math.round(ms / 1000); return s < 60 ? `${s}s` : 
 function addAgent(S, ev, done) {
   const a = ev.agent;
   const L = { id: ev.id, agentId: ev.agent_id || "", type: ev.agent_type || a.type, desc: a.description, prompt: a.prompt,
-    background: a.background, steps: [], status: done ? (ev.status === "running" ? "unfinished" : ev.status || (ev.ok === false ? "failed" : "completed")) : "starting",
+    background: a.background, woken: !!a.woken, steps: [], status: done ? (ev.status === "running" ? "unfinished" : ev.status || (ev.ok === false ? "failed" : "completed")) : "starting",
     started: Date.now(), ms: ev.ms || 0, tools: ev.tools || 0, tokens: ev.tokens || 0, result: done ? (ev.output || "") : "", summary: ev.summary || "", loaded: false };
   const n = el("div", "agent");
   n.innerHTML = `<div class="ag-row"><span class="dot"></span><span class="ag-type"></span><span class="ag-desc"></span><span class="ag-meta"></span></div>
@@ -785,7 +785,7 @@ function paintAgent(L) {
   n.className = "agent " + (live ? "run" : L.status === "completed" ? "ok" : L.status === "unfinished" ? "" : "bad") + (n.classList.contains("open") ? " open" : "");
   const ms = live && !L.msLive ? Date.now() - L.started : L.ms || (L.msLive ? L.msLive + (Date.now() - L.msAt) : 0);
   const bits = [AG_WORD[L.status] || L.status, ms ? agDur(live ? Math.max(ms, Date.now() - L.started) : ms) : "",
-    L.tools ? `${L.tools} ${L.tools === 1 ? "step" : "steps"}` : "", L.tokens ? `${kfmt(L.tokens)} tokens` : "", L.background ? "background" : ""];
+    L.tools ? `${L.tools} ${L.tools === 1 ? "step" : "steps"}` : "", L.tokens ? `${kfmt(L.tokens)} tokens` : "", L.woken ? "resumed" : L.background ? "background" : ""];
   n.querySelector(".ag-meta").textContent = bits.filter(Boolean).join(" · ");
   const track = n.querySelector(".ag-track"), want = Math.min(L.tools, 48);
   while (track.children.length < want) track.appendChild(el("i"));
@@ -827,8 +827,16 @@ async function toggleAgent(S, L) {
   }
 }
 function agentEvent(S, ev) {
-  const L = S.agents?.get(ev.id);
+  let L = S.agents?.get(ev.id);
+  // Claude woke an agent that had stopped: it reports under the SendMessage call, so that call's row becomes its lane
+  const sent = !L && ev.type === "agent" && S.tools.get(ev.id);
+  if (sent) {
+    sent.remove();
+    addAgent(S, { id: ev.id, agent_id: ev.agent_id, agent: { type: ev.agent_type || "agent", description: ev.description || "Sub-task", prompt: ev.prompt, background: ev.background, woken: true } }, false);
+    L = S.agents.get(ev.id);
+  }
   if (!L) return;
+  if (L.woken) ev = { ...ev, ms: 0 };  // Claude Code counts from its very first start; show this run's own time
   if (ev.type === "agent") {
     L.agentId = ev.agent_id; L.type = ev.agent_type || L.type; L.background = ev.background; L.status = "running"; L.started = Date.now();
     L.el.querySelector(".ag-type").textContent = L.type;
