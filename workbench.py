@@ -42,6 +42,7 @@ import notifier
 import mini
 import updater
 import cc_update
+import afterlimit
 import credits
 import desk
 import screen
@@ -61,6 +62,7 @@ DEFAULTS = {
     "panel_w": {},            # side panel width per tab, from dragging its edge ({"view": 640})
     "new_folder_in": "",      # where New folder… last made one; "" = not used yet
     "effort": "",
+    "auto_continue": True,    # chats a plan limit stopped carry on by themselves after it resets (afterlimit.py)
     "credits_month": 100,     # API credits: dollars that come with the plan each month
     "credits_day": 0,         # the day of the month they renew; 0 = not set
     "newest_models": False,   # model menu: for other companies, only the newest version of each kind of model
@@ -142,6 +144,8 @@ class Api:
         self._markup_key = SpeakKey(lambda: None, lambda: self._bg(self.start_circle, "window"), key_id=3, name="markup key")
         self._desk = desk.Desk(SUPPORT, self._emit)  # Slate, Ledger, Folio and Tack in the side panel (desk.py)
         self._plan = limits.Limits()  # your plan's 5-hour and weekly limits (limits.py)
+        self._after = afterlimit.After(self)  # chats a limit stopped, waiting for its reset (afterlimit.py)
+        self._bg(self._after.run)
         self._other = gateway.OtherModels(SUPPORT, self._emit)  # non-Claude models a gateway serves (gateway.py)
         threading.Thread(target=self._send_loop, daemon=True).start()
 
@@ -173,6 +177,8 @@ class Api:
         if t == "diff" and ev.get("file") and artifacts.tracked(ev["file"]):  # Claude edited a file in View
             artifacts.snapshot(ev["file"])
         if t == "result":
+            if sid in self._sessions:
+                self._after.ended(sid, ev, self._sessions[sid].cwd, self._sessions[sid].title or "")
             pk = self._pick
             if pk and pk.get("phase") == "sent" and (not pk.get("sid") or pk.get("sid") == sid):
                 self._pick = None
@@ -189,7 +195,7 @@ class Api:
         # each check below stands on its own: one event can matter to several of them
         if t in ("result", "compaction") and sid and self.settings.get("keep_notes", True):
             self._bg(self._notes_auto, sid, t == "compaction")
-        if t == "context" and sid in self._worked and int(self.settings.get("auto_fresh") or 0) > 0 \
+        if t == "context" and sid in self._worked and not self._after.waiting(sid) and int(self.settings.get("auto_fresh") or 0) > 0 \
                 and (ev.get("totalTokens") or 0) >= int(self.settings["auto_fresh"]):
             self._bg(self._auto_fresh, sid, ev.get("totalTokens") or 0)
         if t in ("job_done", "agent_done") and sid in self._fresh_wanted:  # it waited for this; Claude may follow up first
@@ -820,6 +826,18 @@ class Api:
         return {"path": str(target)}
 
     def send(self, sid, text, images=None):
+        self._after.spoke(sid)
+        return self._say(sid, text, images)
+
+    def after_limit(self, sid="", act=""):
+        """Chats waiting for a plan limit to reset. act: cancel or again, for that chat's line."""
+        if act == "cancel":
+            self._after.cancel(sid)
+        elif act == "again":
+            self._after.again(sid)
+        return self._after.state()
+
+    def _say(self, sid, text, images=None):
         s = self._sessions.get(sid)
         if not s:
             return {"error": "That session isn't open."}
@@ -931,6 +949,8 @@ class Api:
         if on and not credits.has_key():
             return {"error": "Add your API key in Settings › API credits first."}
         s = self._sessions.get(sid)
+        if on:
+            self._after.spoke(sid)
         self.set_meta(sid, "pay", {"limit": limit} if on else None)
         if line:
             self._switch_line(sid, line, replace)
@@ -1201,7 +1221,7 @@ class Api:
         """Context passed the limit after a reply: catch the notes up, then continue in a fresh session by itself.
         Waits for the reply and any background job to end; whatever it waited for tries again when it's done."""
         s = self._sessions.get(sid)
-        if not s or sid in self._handed or int(self.settings.get("auto_fresh") or 0) <= 0:
+        if not s or sid in self._handed or self._after.waiting(sid) or int(self.settings.get("auto_fresh") or 0) <= 0:
             return
         tokens = tokens or s.context_tokens
         why = self._fresh_blocker(sid, auto=True)
@@ -2429,6 +2449,7 @@ class Api:
         self._dictation.warm(self.settings["whisper_model"])
         panel.refresh()
         self._emit({"type": "credits", "credits": self.credits_state()})
+        self._emit({"type": "after_limit", "waits": self._after.state()})
         return self.settings
 
     def _save(self) -> None:

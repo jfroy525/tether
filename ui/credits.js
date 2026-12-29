@@ -37,8 +37,22 @@ const Credits = (() => {
     add(S, switchLine(line)).payFrom = from;
     if (S.sid === state.active) syncComposer(S);
   }
-  // the line above the message box: at most one, for the chat in front
+  // the line above the message box: at most one, for the chat in front. A chat waiting for its limit to reset comes first
+  let waits = {};
+  const clock = s => new Date(s * 1000).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const after = (S, act) => Promise.resolve(api().after_limit(S.sid, act)).then(w => { if (w) { waits = w; sync(); } }, () => {});
   function offer(S) {
+    const w = S && !S.pay && !["running", "starting"].includes(S.status) && waits[S.sid], pay = credit(S), name = w ? (w.name || "usage limit").replace(/^./, x => x.toUpperCase()) : "";
+    if (!w) return pay;
+    if (w.state === "stuck") return { id: `stuck:${w.at}`, dot: "out", text: w.why === "often" ? "Stopped after 3 automatic continues in a row." : `Couldn't continue after the ${w.name || "usage limit"} reset.`, go: "Try again", run: () => after(S, "again") };
+    return { id: `wait:${w.at}`, dot: "", text: `${name} reached. Continues at ${clock(w.due)}.`, go: pay?.go || "", run: pay?.run, cancel: () => after(S, "cancel") };
+  }
+  function continuing(ev) {
+    const S = state.open.get(ev.sid);
+    if (!S) return openSession(ev.sid, ev.cwd, ev.title || (state.sessions || []).find(x => x.id === ev.sid)?.title || "", true).then(() => { renderSidebar(); }, () => {});  // its saved lines include this one
+    if (ev.line) add(S, switchLine(ev.line));
+  }
+  function credit(S) {
     if (!c.key || !S) return null;
     const hit = Limits.hit(S.model);
     if (!S.pay) return hit && !c.out ? { id: `hit:${hit.name}:${hit.resets}`, dot: "", text: `You've hit your ${hit.name}.${hit.when ? ` It resets ${hit.when}.` : ""}`, go: "Use API credits", run: () => set(S, true, hit.name) } : null;
@@ -50,11 +64,13 @@ const Credits = (() => {
     if (!o || gone.has(key)) { box.hidden = true; box.dataset.key = ""; return; }
     if (box.dataset.key !== key + o.text + o.go) {
       box.dataset.key = key + o.text + o.go;
-      box.innerHTML = `<span class="d ${o.dot}"></span><span class="t">${esc(o.text)}</span><button class="btn small primary">${esc(o.go)}</button>`
-        + `<button class="icb" title="Close" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`;
+      box.innerHTML = `<span class="d ${o.dot}"></span><span class="t">${esc(o.text)}</span>${o.go ? `<button class="btn small primary">${esc(o.go)}</button>` : ""}`
+        + (o.cancel ? `<button class="btn small ghost">Cancel</button>` : `<button class="icb" title="Close" aria-label="Close"><svg class="i" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></svg></button>`);
     }
-    box.querySelector(".btn").onclick = o.run;
-    box.querySelector(".icb").onclick = () => { gone.add(key); sync(); };
+    const [go, no, x] = [".primary", ".ghost", ".icb"].map(q => box.querySelector(q));
+    if (go) go.onclick = o.run;
+    if (no) no.onclick = o.cancel;
+    if (x) x.onclick = () => { gone.add(key); sync(); };
     box.hidden = false;
   }
   function show(next) {
@@ -100,6 +116,7 @@ const Credits = (() => {
     }
     idle();
   }
-  function init() { Promise.resolve(api().credits_state()).then(show, () => {}); }
-  return { init, show, sync, row, menu, set, settings, wire, get on() { return c.key; } };
+  function init() { Promise.resolve(api().credits_state()).then(show, () => {}); Promise.resolve(api().after_limit()).then(wait, () => {}); }
+  function wait(w) { waits = w || {}; sync(); }
+  return { init, wait, continuing, show, sync, row, menu, set, settings, wire, get on() { return c.key; } };
 })();

@@ -1766,6 +1766,8 @@ function onEvent(ev) {
     case "markup": state.marksUp = !!(ev.marks || []).length; if (!$("#tools-menu").hidden) renderToolsMenu(); break;
     case "plan_limits": Limits.show(ev.limits); break;
     case "credits": Credits.show(ev.credits); break;
+    case "after_limit": Credits.wait(ev.waits); break;
+    case "continuing": Credits.continuing(ev); break;
     case "level": $("#mic-btn .lvl").style.transform = `scaleX(${Math.min(1, ev.level * 12)})`; break;
     case "dictating":
       state.dictating = ev.on;
@@ -3929,7 +3931,7 @@ async function settingsDialog() {
   const sw = (k, on) => `<label class="switch"><input type="checkbox" data-k="${k}" ${on ? "checked" : ""}><span class="track"></span></label>`;
   const sec = (title, rows) => `<section class="set-sec"><h3>${title}</h3>${rows}</section>`;
   const box = openModal(`<h2>Settings</h2>
-    ${sec("Sessions", row("Keep notes for long sessions", sw("keep_notes", s.keep_notes !== false), "Haiku keeps running notes once a session gets long (about a cent per update). Recall and Continue in a new session use them")
+    ${sec("Sessions", row("Continue after a limit resets", sw("auto_continue", s.auto_continue !== false), "Chats your plan's limit stopped partway carry on by themselves while Tether is open") + row("Keep notes for long sessions", sw("keep_notes", s.keep_notes !== false), "Haiku keeps running notes once a session gets long (about a cent per update). Recall and Continue in a new session use them")
       + row("Start fresh automatically", `<select data-k="auto_fresh">${opts([["0", "Never (compact instead)"], ["150000", "At 150k tokens"], ["200000", "At 200k tokens (recommended)"], ["300000", "At 300k tokens"]], String(s.auto_fresh ?? 200000))}</select>`, "When a conversation gets long, Tether continues it in a fresh session with its notes and recall into the old one. Cheaper than letting it grow; nothing for you to do")
       + row("Model for new chats", `<select data-k="model">${opts([["", "Claude Code default"]], s.model)}${state.other?.models?.length ? `<optgroup label="Anthropic">` : ""}${opts((state.models || []).filter(m => m.value !== "default").map(m => [m.value, m.displayName || m.value]), s.model)}${state.other?.models?.length ? "</optgroup>" : ""}${
         Object.entries((state.other?.models || []).filter(m => !(s.newest_models && m.older && m.value !== s.model)).reduce((g, m) => ((g[m.group] ||= []).push([m.value, m.displayName]), g), {})).map(([g, ps]) => `<optgroup label="${esc(g)}">${opts(ps, s.model)}</optgroup>`).join("")}</select>`,

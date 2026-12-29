@@ -16,7 +16,7 @@ from pathlib import Path
 import engine
 
 PROJECTS = who.CLAUDE_DIR / "projects"
-SKIP_PREFIXES = ("<command-", "<local-command", "<system-reminder", "Caveat:", "<task-notification>")
+SKIP_PREFIXES = ("<command-", "<local-command", "<system-reminder", "Caveat:", "<task-notification>", "[Tether after limit]")
 
 
 def _head_tail(path: Path, n: int = 48_000) -> tuple[list[str], list[str]]:
@@ -673,6 +673,8 @@ def recent_talk(sid: str, limit: int = 40_000) -> str:
             t = c if isinstance(c, str) else "\n".join(b.get("text", "") for b in c or [] if isinstance(b, dict) and b.get("type") == "text")
             if t.startswith(("[Tether handoff]", "[Anvil handoff]", "[Tether chat instructions]")):
                 t = t.split("\n\n[Your message]\n", 1)[1] if "\n\n[Your message]\n" in t else ""
+            if t.startswith("[Tether after limit]"):  # sent by Tether, not you
+                t = ""
             if t.strip():
                 rows.append(f"Me ({(e.get('timestamp') or '')[:16]}): {t.strip()}")
         else:

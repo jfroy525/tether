@@ -24,9 +24,11 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import urlparse
 
+import afterlimit
 import credits
 import history
 import gateway
+import limits
 import offlimits
 
 HERE = Path(__file__).resolve().parent
@@ -336,6 +338,7 @@ class Session:
         cmd = drop_unknown(binary, cmd)
         self._binary = binary
         self._set("starting")
+        self._limit_said, self._moved, self._refusal = "", False, None  # what the plan's limit said, and whether this reply got anywhere
         self._unread = 0  # your messages Claude hasn't taken in yet (each comes back as an isReplay echo)
         self._held = None  # a finish signal from a turn Claude ran on its own while one of yours was waiting
         self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -710,6 +713,8 @@ class Session:
             self._set("running")
         if kind == "rate_limit_event":  # how much of the plan is used: comes with a reply whenever it changes
             if not self._paying:  # an API key's own limits aren't the plan's
+                if (e.get("rate_limit_info") or {}).get("status") == "rejected":
+                    self._refusal = e["rate_limit_info"]
                 self.emit({"type": "rate_limits", "info": e.get("rate_limit_info")})
             return
         if kind == "control_response":
@@ -808,6 +813,10 @@ class Session:
                     self.emit({"type": "usage", "sid": sid, "context": total})
             return
         if kind == "assistant":
+            if not parent and e.get("error") == "rate_limit":  # the plan's limit, in Claude Code's words (see afterlimit.py)
+                self._limit_said = " ".join(b.get("text") or "" for b in e.get("message", {}).get("content", []) if isinstance(b, dict))
+            elif not parent and not e.get("error"):
+                self._limit_said, self._moved = "", True
             for b in e.get("message", {}).get("content", []):
                 if b.get("type") != "tool_use":
                     continue
@@ -901,7 +910,12 @@ class Session:
                 print(f"[turn] {self.sid[:8]} finish held: {self._unread} message(s) not echoed yet", file=sys.stderr, flush=True)
                 threading.Timer(30, self._release_held, (self._held,)).start()
                 return
-            self.emit({"type": "result", "sid": sid, "ok": not e.get("is_error"), "subtype": e.get("subtype"),
+            said = self._limit_said or (str(e.get("result") or "") if e.get("is_error") else "")
+            limit = None
+            if not self._paying and afterlimit.HIT.search(said):
+                limit = {"resets": limits._when((self._refusal or {}).get("resetsAt")), "text": said, "moved": self._moved}
+            self._limit_said, self._moved = "", False
+            self.emit({"type": "result", "sid": sid, "ok": not e.get("is_error"), "subtype": e.get("subtype"), "limit": limit,
                        "error": who.plain(str(e.get("result") or "; ".join(map(str, e.get("errors") or []))))[:400] if e.get("is_error") else "",
                        "cost": e.get("total_cost_usd"), "seconds": round((e.get("duration_ms") or 0) / 1000, 1)})
             self._set("idle")
