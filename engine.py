@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 import afterlimit
 import credits
 import history
+import asks
 import gateway
 import limits
 import offlimits
@@ -262,6 +263,7 @@ class Session:
         self._last_proc: subprocess.Popen | None = None  # the one closed last, maybe still stopping
         self.allowed: set[str] = set()  # "always allow in this session"
         self.pending: dict[str, dict] = {}  # permission request id -> request
+        self._unclear = 0  # commands refused as unclear in this reply (asks.py)
         self.models: list = []
         self.commands: list = []
         # what loaded in this session (Stats): connectors from mcp_status, skills/plugins/agents from startup
@@ -645,9 +647,21 @@ class Session:
         else:
             resp = {"behavior": "deny", "message": note or "The user declined this. Don't do it; carry on without it, or ask them."}
         self._send({"type": "control_response", "response": {"subtype": "success", "request_id": rid, "response": resp}})
+        asks.log(self.sid, req, self._mode(), self.api_model or self.model, "answered" if answers is not None else choice)
         self.emit({"type": "permission_done", "sid": self.sid, "rid": rid, "choice": "answered" if answers else choice})
         if not self.pending and self.status == "waiting":
             self._set("running")
+
+    def _mode(self) -> str:
+        return self.modes["permission"] or self.perm_mode
+
+    def _expire(self, rid: str) -> None:
+        """Nobody answered the card in time: say no, so a chat left on its own keeps working."""
+        if rid in self.pending and self.alive:
+            try:
+                self.answer(rid, "timeout", note=asks.note("timeout"))
+            except (OSError, RuntimeError, ValueError):  # Claude Code closed in the same moment
+                pass
 
     @staticmethod
     def _allow_key(name: str, inp: dict) -> str:
@@ -901,8 +915,9 @@ class Session:
                 elif e.get("api_error_status") == 401:
                     e = {**e, "result": "Anthropic didn't accept your API key. Check it in Settings › API credits."}
             for rid in list(self.pending):  # nothing left to ask about
-                self.pending.pop(rid, None)
+                asks.log(sid, self.pending.pop(rid, None) or {}, self._mode(), self.api_model or self.model, "gone")
                 self.emit({"type": "permission_done", "sid": sid, "rid": rid, "choice": "gone"})
+            self._unclear = 0
             if getattr(self, "_unread", 0) > 0:
                 # a turn Claude ran on its own (say, a notice about background commands stopped by a restart) ended
                 # before it took in your message: yours is still coming, so this doesn't end it
@@ -927,12 +942,21 @@ class Session:
             return
         name, inp = req.get("tool_name", ""), req.get("input") or {}
         guarded = str(req.get("decision_reason") or "").startswith(("Tether", "Anvil", "JordCode", "Workbench"))
-        req["guarded"] = guarded
+        req["guarded"], req["asked_at"] = guarded, time.time()
         self.pending[rid] = req
-        if not guarded and name not in ("AskUserQuestion", "ExitPlanMode") and self._allow_key(name, inp) in self.allowed:
+        # Bypass means nobody expects to be asked, so these don't wait forever; a question or a plan is Claude asking, and does
+        wait = int(self.settings.get("bypass_wait", asks.WAIT) or 0) if self._mode() == "bypassPermissions" else 0
+        unclear = asks.unclear(req, self.cwd) if wait else ""
+        if unclear:
+            self._unclear += 1
+            self.emit({"type": "asked_no", "sid": self.sid, "text": asks.line(unclear, self._unclear)})
+            self.answer(rid, "unclear", note=asks.note(unclear, self._unclear))
+            return
+        once = bool(req.get("suppress_always_allow_rule"))  # Claude Code: a yes to this one mustn't cover others
+        if not guarded and not once and name not in ("AskUserQuestion", "ExitPlanMode") and self._allow_key(name, inp) in self.allowed:
             self.answer(rid, "allow")
             return
-        card = {"type": "permission", "sid": self.sid, "rid": rid, "tool": name, "guarded": guarded,
+        card = {"type": "permission", "sid": self.sid, "rid": rid, "tool": name, "guarded": guarded, "once": once,
                 "label": tool_label(name, inp), "reason": str(req.get("decision_reason") or ""),
                 "detail": str(inp.get("command") or "") if name == "Bash" else json.dumps(inp, indent=1, ensure_ascii=False)[:4000]}
         if name == "AskUserQuestion":
@@ -948,5 +972,10 @@ class Session:
                                        -1 if inp.get("replace_all") else 1)
             if after is not None:
                 card["diff"] = {"short": short(path), **make_diff(before, after)}
+        if wait and name not in ("AskUserQuestion", "ExitPlanMode"):
+            card["until"] = time.time() + wait
+            t = threading.Timer(wait, self._expire, (rid,))
+            t.daemon = True
+            t.start()
         self._set("waiting")
         self.emit(card)

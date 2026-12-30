@@ -1557,9 +1557,10 @@ function addPermission(S, ev) {
   if (ev.diff) card.appendChild(makeDiff(ev.diff));
   else { const pre = el("pre"); pre.textContent = ev.detail; card.appendChild(pre); }
   if (ev.reason && !ev.guarded) { const w = el("div", "why"); w.textContent = ev.reason; card.appendChild(w); }
+  if (ev.until) card.appendChild(el("div", "why", `If you don't answer by ${new Date(ev.until * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}, Tether says no and Claude carries on.`));
   const acts = el("div", "acts");
   acts.append(btn(ev.tool === "Bash" ? "Run" : "Allow", "primary", () => answer(S, ev.rid, "allow")));
-  if (!ev.guarded) acts.append(btn(ev.tool === "Bash" ? `Always allow “${(ev.detail.split(/\s+/)[0] || "").slice(0, 24)}” here` : "Always allow here", "", () => answer(S, ev.rid, "always")));
+  if (!ev.guarded && !ev.once) acts.append(btn(ev.tool === "Bash" ? `Always allow “${(ev.detail.split(/\s+/)[0] || "").slice(0, 24)}” here` : "Always allow here", "", () => answer(S, ev.rid, "always")));
   acts.append(btn("Deny", "danger", () => answer(S, ev.rid, "deny")));
   acts.append(el("span", "hint", "⌘↩ allow · ⌘⌫ deny"));
   card.appendChild(acts);
@@ -1620,7 +1621,7 @@ function permDone(S, rid, choice) {
   const c = S.perms.get(rid);
   if (!c) return;
   c.classList.add("done");
-  const words = { allow: "Allowed", always: "Allowed for this session", deny: "Denied", answered: "Answered", gone: "No longer needed" };
+  const words = { allow: "Allowed", always: "Allowed for this session", deny: "Denied", answered: "Answered", gone: "No longer needed", timeout: "No answer in time, so Tether said no and Claude carried on" };
   c.appendChild(el("div", "outcome", words[choice] || choice));
   S.perms.delete(rid);
   undockPerm(c);
@@ -1746,6 +1747,7 @@ function onEvent(ev) {
       if (note.textContent) { if (errs) note.title = errs; line.after(note); }
     } break;
     case "permission": if (S) { endText(S); addPermission(S, ev); if (S.sid !== state.active) toast(`“${S.title || "A session"}” needs your approval`); } break;
+    case "asked_no": if (S) { endText(S); add(S, switchLine(ev.text)); } break;
     case "permission_done": if (S) permDone(S, ev.rid, ev.choice); break;
     case "requesting": if (S && state.view === "thinking" && !S.think?.timer) { endText(S); thinkBlock(S, "", true, true); } break;
     case "usage": if (S) { S.context = ev.context; if (S.ctxUsage) S.ctxUsage.totalTokens = ev.context; if (S.sid === state.active) showCtx(S); } break;
@@ -3949,7 +3951,9 @@ async function settingsDialog() {
       + (state.other?.on ? row("Newest models only", sw("newest_models", !!s.newest_models), "For other companies, the model menu lists the newest version of each kind of model (GPT 5.4 Mini hides GPT 5 Mini). Show all in the menu brings back the rest") : "")
       + row("Effort for new chats", `<select data-k="effort">${opts([["", "Claude Code default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]], s.effort)}</select>`)
       + row("Start new sessions in", `<select data-k="perm_mode">${opts([["", "Claude Code default"], ...[...$("#mode-sel").options].map(o => [o.value, o.text])], s.perm_mode)}</select>`,
-      "Also applies when you open a past session. The mode menu by the message box changes only the session you're in"))}
+      "Also applies when you open a past session. The mode menu by the message box changes only the session you're in")
+      + row("Approvals in Bypass chats", `<select data-k="bypass_wait">${opts([["60", "No after 1 minute"], ["120", "No after 2 minutes"], ["300", "No after 5 minutes"], ["900", "No after 15 minutes"], ["0", "Wait for me"]], String(s.bypass_wait ?? 120))}</select>`,
+      "Claude Code still asks about a few commands in Bypass. If you don't answer, Tether says no and Claude carries on. A command that's only unclear gets a no right away, and Claude rewrites it"))}
     ${Credits.settings(s, row)}
     ${sec("Appearance", row("Theme", `<select data-k="theme">${opts([["system", "Match system"], ["dark", "Dark"], ["light", "Light"]], s.theme)}</select>`)
       + row("Transparency", `<span class="range-pick"><input type="range" min="0" max="100" step="1" data-k="transparency" value="${esc(s.transparency ?? 71)}"><span class="mono">${esc(s.transparency ?? 71)}%</span></span>`, "How much of your desktop shows through the window. 0 is a solid window")
@@ -4039,7 +4043,7 @@ async function settingsDialog() {
     const out = { panel_kinds: [...box.querySelectorAll("[data-kind]:checked")].map(i => i.dataset.kind) };
     box.querySelectorAll("[data-k]").forEach(i => {
       const k = i.dataset.k;
-      out[k] = i.type === "checkbox" ? i.checked : ["credits_month", "credits_day", "mark_linger", "history_days", "auto_fresh", "text_size", "chat_width", "transparency", "frost"].includes(k) ? Number(i.value)
+      out[k] = i.type === "checkbox" ? i.checked : ["credits_month", "credits_day", "mark_linger", "history_days", "auto_fresh", "bypass_wait", "text_size", "chat_width", "transparency", "frost"].includes(k) ? Number(i.value)
         : k === "pinned" ? i.value.split("\n").map(x => x.trim()).filter(Boolean)
         : k === "accent" ? (/^#?[0-9a-f]{6}$/i.test(i.value.trim()) ? "#" + i.value.trim().replace("#", "").toUpperCase() : "") : i.value;
     });

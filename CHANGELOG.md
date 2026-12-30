@@ -5,6 +5,12 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-30 · Bypass chats don't get stuck on approvals
+
+- Claude Code still asks about a few commands in Bypass, and a chat left on its own used to wait on them forever. Now, if you don't answer within 2 minutes, Tether says no and Claude carries on with the rest. Change the time, or pick Wait for me, in Settings › Sessions › Approvals in Bypass chats. Claude's questions and plans still wait for you.
+- When Claude Code asks only because a command is unclear, Tether says no right away and Claude rewrites it. A line in the chat says so.
+- "Always allow here" no longer covers a command Claude Code flags as a dangerous delete, in any mode. Those ask every time.
+
 ## 2026-12-28 · Pay for a chat with API credits
 - If your plan comes with monthly API credits, add the account's key in Settings › API credits. It stays in your Mac's keychain.
 - The model menu then has a Pay with row for each chat: your plan or API credits. The sidebar shows about how much you've spent.

@@ -27,6 +27,7 @@ except ImportError:
     pass
 
 import artifacts
+import asks
 import engine
 import gateway
 import history
@@ -56,6 +57,7 @@ HERE = Path(__file__).resolve().parent
 SUPPORT = who.SUPPORT
 SETTINGS_FILE = SUPPORT / "settings.json"
 LIMITS_FILE = SUPPORT / "context-limits.json"
+asks.LOG = SUPPORT / "permission-requests.jsonl"
 EXPORTS = (who.OUTPUTS if who.OUTPUTS.is_dir() else Path.home() / "Downloads") / f"{APP_NAME} exports"
 DEFAULTS = {
     "model": "",              # "" = your Claude Code default
@@ -72,6 +74,7 @@ DEFAULTS = {
     "working_anim": "mix",
     "fast_unavailable": "",   # why this account can't use fast mode (hides the Fast button); cleared by Check again    # runner | ninja | dragon | soccer | wizard | mix | dot
     "perm_mode": "",          # "" = your Claude Code default (auto for you); new sessions start in this
+    "bypass_wait": 120,       # seconds a Bypass chat waits on an approval before Tether says no (asks.py); 0 = wait for you
     "fast": False,
     "theme": "system",        # system | dark | light
     "text_size": 100,         # percent; scales every font size in the window
