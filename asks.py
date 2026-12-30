@@ -22,6 +22,12 @@ LOG_MAX = 1_000_000
 WAIT = 120  # seconds; the bypass_wait setting changes it, 0 = wait for the user
 TRIES = 3   # after this many unclear commands in one reply, Claude is told to skip the step instead
 _lock = threading.Lock()
+# Claude Code 2.1.358's wordings. One that isn't here waits like any other request, so a new wording costs two minutes, not safety.
+UNREAD = re.compile(r"be sure it read this command|shell may read (it|this command) differently|too many (nested )?command substitutions"
+                    r"|nested commands or function substitutions could not be analyzed|runs rm(,| and) .*could not (be checked|check)", re.S)
+UNNAMED = re.compile(r"possibly-empty variable path|statically-unresolvable target|can't tell what (that|it) |follow the directory changes"
+                     r"|also changes directories, so this relative glob|known only when it runs|output of a command substitution"
+                     r"|expansion whose value this check can't work out")
 
 
 def unclear(req: dict, cwd: str = "") -> str:
@@ -29,9 +35,9 @@ def unclear(req: dict, cwd: str = "") -> str:
     why = str(req.get("decision_reason") or "")
     if req.get("tool_name") != "Bash" or req.get("decision_reason_type") != "safetyCheck":
         return ""
-    if "be sure it read this command" in why:
+    if UNREAD.search(why):
         return "unread"
-    if re.search(r"\brm\b.*(possibly-empty variable path|statically-unresolvable target)", why):
+    if UNNAMED.search(why):
         return "unnamed"
     m = re.search(r"\brm\b.*?: (.*[*?\[].*)$", why, re.S)
     return "unnamed" if m and _own_folder(m.group(1).strip(), cwd) else ""
@@ -53,24 +59,27 @@ def _own_folder(target: str, cwd: str) -> bool:
     return False
 
 
-def note(kind: str, nth: int = 1) -> str:
-    """What Claude is told with the no."""
+def note(kind: str, nth: int = 1, why: str = "") -> str:
+    """What Claude is told with the no. It names the part that was asked about, so Claude leaves out that and nothing else."""
+    about = f" What it asked about: {why.strip()[:500]}" if why.strip() else ""
+    rest = ("Only the part it asked about is off: run everything else in the command without it, and finish the work, checks "
+            "included. If the part was emptying a folder, use a new folder instead. At the end, tell the user what you left out.")
     if kind == "timeout":
-        return ("Nobody answered this permission request in time, so Tether said no. The user may be away: this isn't them "
-                "objecting, and it isn't a yes. Don't get the same thing done another way. Carry on with everything that "
-                "doesn't need it, and at the end tell the user what you skipped and why.")
+        return ("Nobody answered this permission request in time, so Tether said no, and the command did not run. The user may be "
+                f"away: this isn't them objecting, and it isn't a yes. Don't do that part some other way. {rest}{about}")
     if nth > TRIES:
-        return ("Tether said no to this command too, and it did not run. Stop rewriting it: skip this step, carry on with "
-                "everything that doesn't need it, and at the end tell the user what you skipped and why.")
+        return f"Tether said no to this command too, and it did not run. Stop rewriting that part. {rest}{about}"
     if kind == "unread":
         return ("Tether said no to this command, and it did not run: Claude Code couldn't read it well enough to rule out a "
-                "harmful delete. This isn't the user objecting, so keep working. Write it more simply and run it again: plain "
-                "bash, no zsh-only syntax such as ${(f)...}, ${(@)...} or ${(P)...}, split into smaller commands if that helps. "
-                "If it deletes anything, write out the full path. Don't move it into a script or another tool to avoid the check.")
-    return ("Tether said no to this delete, and it did not run: Claude Code couldn't tell what it would remove. This isn't the "
-            "user objecting, so keep working. If these are files you made for this task, run it again with the full path of each "
-            "thing to delete, with no variables, wildcards or $(...); list them first if you aren't sure. If they aren't yours, "
-            "leave them and tell the user at the end. Don't move it into a script or another tool to avoid the check.")
+                "harmful delete. This isn't the user objecting, so keep working. Send it again in plain syntax that bash and zsh "
+                "both read (no ${(f)...}, ${(@)...} or ${(P)...}), split into smaller commands if that helps. That isn't a "
+                "workaround as long as it deletes nothing. If the command deletes anything, by rm or any other means, leave that "
+                f"part out and tell the user at the end.{about}")
+    return ("Tether said no to this command, and it did not run: Claude Code couldn't tell what its delete would remove. This isn't "
+            "the user objecting, so keep working. If you made those files for this task, run it again with the full path of each "
+            "thing to delete: no variables, wildcards or $(...), and no cd in the same command. List them first if you aren't "
+            "sure. If they aren't yours, leave them, run the rest without the delete, and tell the user at the end. Don't move the "
+            f"delete into a script or another tool to avoid the check.{about}")
 
 
 def line(kind: str, nth: int = 1) -> str:

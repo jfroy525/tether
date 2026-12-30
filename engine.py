@@ -659,8 +659,8 @@ class Session:
         """Nobody answered the card in time: say no, so a chat left on its own keeps working."""
         if rid in self.pending and self.alive:
             try:
-                self.answer(rid, "timeout", note=asks.note("timeout"))
-            except (OSError, RuntimeError, ValueError):  # Claude Code closed in the same moment
+                self.answer(rid, "timeout", note=asks.note("timeout", why=str(self.pending[rid].get("decision_reason") or "")))
+            except (KeyError, OSError, RuntimeError, ValueError):  # answered, or Claude Code closed in the same moment
                 pass
 
     @staticmethod
@@ -950,7 +950,7 @@ class Session:
         if unclear:
             self._unclear += 1
             self.emit({"type": "asked_no", "sid": self.sid, "text": asks.line(unclear, self._unclear)})
-            self.answer(rid, "unclear", note=asks.note(unclear, self._unclear))
+            self.answer(rid, "unclear", note=asks.note(unclear, self._unclear, str(req.get("decision_reason") or "")))
             return
         once = bool(req.get("suppress_always_allow_rule"))  # Claude Code: a yes to this one mustn't cover others
         if not guarded and not once and name not in ("AskUserQuestion", "ExitPlanMode") and self._allow_key(name, inp) in self.allowed:

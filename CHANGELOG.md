@@ -7,7 +7,7 @@ Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short li
 
 ## 2026-12-30 · Bypass chats don't get stuck on approvals
 
-- Claude Code still asks about a few commands in Bypass, and a chat left on its own used to wait on them forever. Now, if you don't answer within 2 minutes, Tether says no and Claude carries on with the rest. Change the time, or pick Wait for me, in Settings › Sessions › Approvals in Bypass chats. Claude's questions and plans still wait for you.
+- Claude Code still asks about a few commands in Bypass, and a chat left on its own used to wait on them forever. Now, if you don't answer within 2 minutes, Tether says no and Claude carries on without that part. Change the time, or pick Wait for me, in Settings › Sessions › Approvals in Bypass chats. Claude's questions and plans still wait for you.
 - When Claude Code asks only because a command is unclear, Tether says no right away and Claude rewrites it. A line in the chat says so.
 - "Always allow here" no longer covers a command Claude Code flags as a dangerous delete, in any mode. Those ask every time.
 
