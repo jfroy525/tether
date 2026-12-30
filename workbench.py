@@ -253,7 +253,7 @@ class Api:
             focused = False
         s = self._sessions.get(sid)
         if not focused and s:
-            text = re.sub(r"\s*<answers>.*?(</answers>|$)\s*$", "", text or "", flags=re.S)  # the answer-buttons line isn't for reading
+            text = re.sub(r"(?:\A|\s*\n)[ \t]*<answers>(?:(?!</?answers>).)*(?:</answers>\s*)?\Z", "", text or "", flags=re.S)  # the answer-buttons line isn't for reading
             notifier.post(sid, s.title or APP_NAME, text)
 
     def dock_side(self):

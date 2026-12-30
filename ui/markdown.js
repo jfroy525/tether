@@ -98,11 +98,15 @@
   }
 
   // Fills `el` with the rendered markdown; tables become sortable table cards.
-  // "<answers>Yes | No</answers>" as a reply's last line is for Tether's answer buttons, not for reading.
-  // While a reply streams, a half-arrived tag at the very end is held back too.
+  // "<answers>Yes | No</answers>" as a reply's last line is for Tether's answer buttons, not for reading. It has to start
+  // its own line and close the reply: a reply that talks about the tag keeps that text, and it never becomes a button.
+  // While a reply streams, a half-arrived last line is held back too. (workbench.py has the same rule for notifications.)
+  const ANSWERS = /(?:^|\s*\n)[ \t]*<answers>((?:(?!<\/?answers>)[\s\S])*)<\/answers>\s*$/;
+  const ANSWERS_COMING = /(?:^|\s*\n)[ \t]*<(?:answers>(?:(?!<\/?answers>)[\s\S])*|a(?:n(?:s(?:w(?:e(?:r(?:s)?)?)?)?)?)?)?$/;
+  window.readAnswers = src => (ANSWERS.exec(src || "")?.[1] || "").split("|").map(x => x.trim()).filter(Boolean).slice(0, 6);
   window.stripAnswers = function (src, streaming) {
-    src = (src || "").replace(/\s*<answers>[\s\S]*?<\/answers>\s*$/, "");
-    return streaming ? src.replace(/\s*<answers>[\s\S]*$/, "").replace(/\s*<(a(n(s(w(e(r(s)?)?)?)?)?)?)?$/, "") : src;
+    src = (src || "").replace(ANSWERS, "");
+    return streaming ? src.replace(ANSWERS_COMING, "") : src;
   };
   window.renderMarkdown = function (el, src, streaming) {
     const { parts } = render(window.stripAnswers(src, streaming), streaming);

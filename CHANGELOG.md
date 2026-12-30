@@ -5,6 +5,10 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-30 · Answer buttons only show real answers
+
+- When Claude explained Tether's answer buttons in a reply, part of the reply could vanish and turn into one long button. Now only the last line can become buttons, and the rest of the reply stays readable.
+
 ## 2026-12-30 · Bypass chats don't get stuck on approvals
 
 - Claude Code still asks about a few commands in Bypass, and a chat left on its own used to wait on them forever. Now, if you don't answer within 2 minutes, Tether says no and Claude carries on without that part. Change the time, or pick Wait for me, in Settings › Sessions › Approvals in Bypass chats. Claude's questions and plans still wait for you.

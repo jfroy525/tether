@@ -39,7 +39,6 @@ const Extras = (() => {
   // ---------- answer buttons ----------
   // Claude ends a reply that asks something with "<answers>Yes, push | No</answers>" (asked for in engine.APP_PROMPT).
   // The line is hidden (markdown.js) and its answers become buttons under the reply; your next message removes them.
-  const ANS_RE = /<answers>([\s\S]*?)<\/answers>\s*$/;
   const plain = t => (t || "").replace(/```[\s\S]*?```/g, " ").replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim();
   function toYou(q) {  // the last sentence (after its last colon) speaks to you: "Should I push?", "Which do you want?"
     const last = q.split(/(?<=[.!])\s+/).pop().split(/:\s+/).pop();
@@ -47,8 +46,7 @@ const Extras = (() => {
   }
   function parseAsk(src) {
     src = (src || "").trimEnd();
-    const m = ANS_RE.exec(src);
-    const answers = m ? m[1].split("|").map(x => x.trim()).filter(Boolean).slice(0, 6) : [];
+    const answers = window.readAnswers(src);
     let q = plain(window.stripAnswers(src).trimEnd().split(/\n\s*\n/).pop());
     if (!answers.length && !/\?["”')\]]*$/.test(q)) return null;
     if (!answers.length && !toYou(q)) return null;  // e.g. "…and the open question: can X do Y?" describes a question, doesn't ask you
