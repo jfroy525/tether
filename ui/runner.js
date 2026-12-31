@@ -68,7 +68,7 @@
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
     const c = cv.getContext("2d");
     const ninja = kind === "ninja";
-    let col = colours(), colAt = 0, last = 0, t = 0, dist = 0, raf = 0, stopped = false;
+    let col = colours(), colAt = 0, last = 0, t = 0, dist = 0, off = null, stopped = false;
     let y = 0, vy = 0, airT = 0, airDur = 0, trick = "hop";   // jumping
     let floor = 0;                                           // 9 while running along the top of a long word, else 0
     let cut = null;                                          // a ninja strike in progress: {kind, t, dur}
@@ -213,15 +213,15 @@
     function frame(now) {
       if (stopped) return;
       if (!cv.isConnected) { stopped = true; return; }
-      raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+      off = Calm.next(frame);
+      const dt = Math.min(0.08, last ? (now - last) / 1000 : 0.016);
       last = now;
       if (cv.offsetParent === null) return;  // that chat isn't on screen
       if (now - colAt > 1000) { col = colours(); colAt = now; }
       draw(step(dt));
     }
-    raf = requestAnimationFrame(frame);
-    return { el: cv, stop() { stopped = true; cancelAnimationFrame(raf); } };
+    off = Calm.next(frame);
+    return { el: cv, stop() { stopped = true; off(); } };
   }
 
   const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;

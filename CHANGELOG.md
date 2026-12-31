@@ -5,6 +5,12 @@ update box, and the whole list in Settings › Updates › Change log.
 
 Each update adds one entry at the top: `## YYYY-MM-DD · Title`, then a short line per change.
 
+## 2026-12-30 · Much less graphics work while Claude works
+
+- While a chat was working, macOS redrew Tether's whole window and its shadow on every screen refresh, up to 120 times a second. Now only the parts that move are redrawn. The window looks the same.
+- The working character, dots and shimmer move 20 times a second, and hold still while another window covers Tether.
+- The Dock icon's glow uses about a quarter of the processor time it did.
+
 ## 2026-12-30 · Answer buttons only show real answers
 
 - When Claude explained Tether's answer buttons in a reply, part of the reply could vanish and turn into one long button. Now only the last line can become buttons, and the rest of the reply stays readable.

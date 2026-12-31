@@ -8,7 +8,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ICON = HERE / "assets" / "icon.png"
-FPS, PERIOD, SIZE = 12, 2.0, 512     # 24 frames a cycle; 512 px covers the Dock at full magnification on Retina
+FPS, PERIOD, SIZE = 8, 2.0, 256      # 16 frames a cycle; 256 px is the Dock's largest icon on Retina. Each frame costs CPU: 12 at 512 px took 4x as much
 GLOW = (0.17, 0.70, 0.84)            # a brighter take on the logo's teal-blue
 
 _frames: list = []

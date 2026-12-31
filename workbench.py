@@ -1101,13 +1101,27 @@ class Api:
         s._set(s.status)
         return {"sid": sid, "status": s.status, "items": self._items(sid), "title": s.title, "parts": recall.lineage(sid)[1:]}
 
+    def _covered(self) -> bool:
+        import covers
+        n = self._window.native
+        return bool(n) and covers.covered(int(n.windowNumber()))
+
     def _watch_dock(self) -> None:
         """Twice a second: is any chat working (replying, starting, or a background job)? The Dock icon pulses while one is."""
         from PyObjCTools import AppHelper
         import dock
-        was = False
+        was, hid, n = False, False, 0
         while True:
             time.sleep(0.5)
+            n += 1
+            if n % 2 == 0:  # once a second: behind other windows, the page's endless animations hold still (ui/calm.js)
+                try:
+                    c = self._covered()
+                    if c != hid:
+                        self._window.evaluate_js(f"window.Calm?.covered({json.dumps(c)})")
+                        hid = c
+                except Exception:  # noqa: BLE001 - cosmetic, and the page may still be loading
+                    pass
             try:
                 now = bool(self.settings.get("dock_pulse", True)) and any(
                     s.status in ("running", "starting") or s.busy_work() for s in list(self._sessions.values()))
@@ -2759,6 +2773,9 @@ def glass_window(window) -> None:
         import AppKit
         n = window.native
         n.setHasShadow_(True)
+        # Never fully clear: with a clear background macOS works the shadow out from what's drawn, so any change, even
+        # one pulsing dot, redraws the whole window and its shadow on every screen refresh. 0.4% can't be seen.
+        n.setBackgroundColor_(AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(0, 0, 0, 0.004))
         for v in n.contentView().subviews():
             if isinstance(v, AppKit.NSVisualEffectView):
                 v.setMaterial_(AppKit.NSVisualEffectMaterialHUDWindow)  # lets the most desktop color through, light and dark

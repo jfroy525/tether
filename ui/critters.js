@@ -32,13 +32,13 @@
     const dpr = window.devicePixelRatio || 1;
     cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
     const c = cv.getContext("2d");
-    let col = colours(), colAt = 0, last = 0, raf = 0, stopped = false;
+    let col = colours(), colAt = 0, last = 0, off = null, stopped = false;
     const sim = make(c, () => col);
     function frame(now) {
       if (stopped) return;
       if (!cv.isConnected) { stopped = true; return; }
-      raf = requestAnimationFrame(frame);
-      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0.016);
+      off = Calm.next(frame);
+      const dt = Math.min(0.08, last ? (now - last) / 1000 : 0.016);
       last = now;
       if (cv.offsetParent === null) return;
       if (now - colAt > 1000) { col = colours(); colAt = now; }
@@ -52,8 +52,8 @@
       fade(0, 14); fade(W, W - 24);
       c.globalCompositeOperation = "source-over";
     }
-    raf = requestAnimationFrame(frame);
-    return { el: cv, stop() { stopped = true; cancelAnimationFrame(raf); } };
+    off = Calm.next(frame);
+    return { el: cv, stop() { stopped = true; off(); } };
   }
   function ground(c, col, dist) {
     c.strokeStyle = col.line; c.lineWidth = 1;
